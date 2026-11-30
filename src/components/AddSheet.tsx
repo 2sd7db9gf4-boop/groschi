@@ -1,0 +1,280 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, getOrCreateClient, type Transaction, type TxType } from '../db';
+import { evaluate, hasOperation } from '../calc';
+import { addDays, fromKop, money, toKop, todayISO } from '../format';
+import { useLookups } from '../hooks';
+
+interface Props {
+  /** Запис для редагування; якщо немає — створюємо новий */
+  editing?: Transaction;
+  defaultType: TxType;
+  onClose: () => void;
+  onSaved: (message: string, type: TxType) => void;
+}
+
+const KEYS = ['7', '8', '9', '⌫', '4', '5', '6', '+', '1', '2', '3', '×', ',', '0', 'к', '−'];
+const OPS = ['+', '×', '−'];
+
+/** Перетворює збережену суму назад у текст для редагування: 1500.5 → «1500,5» */
+const exprFromAmount = (kop: number) => String(fromKop(kop)).replace('.', ',');
+
+export default function AddSheet({ editing, defaultType, onClose, onSaved }: Props) {
+  const { categories, clients, clientById } = useLookups();
+
+  const [type, setType] = useState<TxType>(editing?.type ?? defaultType);
+  const [expr, setExpr] = useState(editing ? exprFromAmount(editing.amount) : '');
+  const [categoryId, setCategoryId] = useState<number | undefined>(editing?.categoryId);
+  const [clientName, setClientName] = useState(editing?.clientId ? clientById.get(editing.clientId)?.name ?? '' : '');
+  const [note, setNote] = useState(editing?.note ?? '');
+  const [date, setDate] = useState(editing?.date ?? todayISO());
+  const [tag, setTag] = useState(editing?.tag ?? '');
+  const [showMore, setShowMore] = useState(Boolean(editing?.tag));
+  const [typing, setTyping] = useState(false); // відкрита системна клавіатура
+  const [hint, setHint] = useState('');
+
+  // Ім'я клієнта підвантажується асинхронно — підставимо, коли воно з'явиться
+  useEffect(() => {
+    if (editing?.clientId && !clientName) {
+      const c = clientById.get(editing.clientId);
+      if (c) setClientName(c.name);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientById.size]);
+
+  // Блокуємо прокрутку сторінки під шторкою
+  useEffect(() => {
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
+
+  // Останні записи — щоб показати частіші категорії, клієнтів і події першими
+  const recent = useLiveQuery(() => db.transactions.orderBy('createdAt').reverse().limit(400).toArray(), []) ?? [];
+
+  const sortedCats = useMemo(() => {
+    const usage = new Map<number, number>();
+    recent.forEach((t) => usage.set(t.categoryId, (usage.get(t.categoryId) ?? 0) + 1));
+    return categories
+      .filter((c) => c.type === type && (!c.archived || c.id === categoryId))
+      .sort((a, b) => (usage.get(b.id!) ?? 0) - (usage.get(a.id!) ?? 0) || a.order - b.order);
+  }, [categories, recent, type, categoryId]);
+
+  const clientSuggestions = useMemo(() => {
+    const lastUsed = new Map<number, number>();
+    recent.forEach((t) => t.clientId && !lastUsed.has(t.clientId) && lastUsed.set(t.clientId, t.createdAt));
+    const q = clientName.trim().toLowerCase();
+    return clients
+      .filter((c) => (q ? c.name.toLowerCase().includes(q) && c.name.toLowerCase() !== q : true))
+      .sort((a, b) => (lastUsed.get(b.id!) ?? b.createdAt / 1e6) - (lastUsed.get(a.id!) ?? a.createdAt / 1e6))
+      .slice(0, 8);
+  }, [clients, recent, clientName]);
+
+  const tagSuggestions = useMemo(() => {
+    const set = new Set<string>();
+    recent.forEach((t) => t.tag && set.add(t.tag));
+    const q = tag.trim().toLowerCase();
+    return [...set].filter((t) => (q ? t.toLowerCase().includes(q) && t.toLowerCase() !== q : true)).slice(0, 6);
+  }, [recent, tag]);
+
+  const value = evaluate(expr);
+  const canSave = value !== null && value > 0 && categoryId !== undefined;
+
+  function press(key: string) {
+    setHint('');
+    setExpr((prev) => {
+      if (key === '⌫') return prev.slice(0, -1);
+      if (prev.length >= 32) return prev;
+      const last = prev.slice(-1);
+      if (OPS.includes(key)) {
+        if (!prev) return prev; // не починаємо з дії
+        if (OPS.includes(last)) return prev.slice(0, -1) + key; // замінюємо дію
+        return prev + key;
+      }
+      if (key === 'к') {
+        if (!/[0-9]/.test(last)) return prev; // «к» тільки після цифри
+        return prev + key;
+      }
+      if (key === ',') {
+        const lastNumber = prev.split(/[+×−]/).pop() ?? '';
+        if (lastNumber.includes(',') || lastNumber.includes('к')) return prev;
+        return prev + (/[0-9]/.test(last) ? ',' : '0,');
+      }
+      if (last === 'к') return prev; // після «к» — тільки дія
+      return prev + key;
+    });
+  }
+
+  async function save() {
+    if (value === null || value <= 0) return setHint('Введіть суму');
+    if (categoryId === undefined) return setHint('Оберіть категорію');
+    const clientId = type === 'income' ? await getOrCreateClient(clientName) : undefined;
+    const data: Omit<Transaction, 'id' | 'createdAt'> = {
+      type,
+      amount: toKop(value),
+      date,
+      categoryId,
+      clientId,
+      note: note.trim(),
+      tag: tag.trim() || undefined,
+      approxDate: editing?.date === date ? editing?.approxDate : false,
+    };
+    if (editing?.id) {
+      await db.transactions.update(editing.id, data);
+      onSaved('Зміни збережено', type);
+    } else {
+      await db.transactions.add({ ...data, createdAt: Date.now() });
+      onSaved(`${type === 'income' ? 'Дохід' : 'Витрату'} ${money(toKop(value))} додано`, type);
+    }
+    onClose();
+  }
+
+  async function remove() {
+    if (!editing?.id) return;
+    if (!confirm('Видалити цей запис?')) return;
+    await db.transactions.delete(editing.id);
+    onSaved('Запис видалено', type);
+    onClose();
+  }
+
+  function switchType(t: TxType) {
+    if (t === type) return;
+    setType(t);
+    setCategoryId(undefined);
+  }
+
+  const textProps = {
+    onFocus: () => setTyping(true),
+    onBlur: () => setTyping(false),
+  };
+  // Щоб натискання на підказку не закривало клавіатуру раніше часу
+  const keepFocus = (e: React.PointerEvent) => e.preventDefault();
+
+  return (
+    <>
+      <div className="overlay" onClick={onClose} />
+      <div className="sheet" role="dialog" aria-label={editing ? 'Редагування запису' : 'Новий запис'}>
+        <div className="sheet-grip" />
+        <div className="sheet-head">
+          <button className="link" onClick={onClose}>Скасувати</button>
+          <div className="title">{editing ? 'Редагування' : 'Новий запис'}</div>
+          {editing ? (
+            <button className="link danger" onClick={remove}>Видалити</button>
+          ) : (
+            <span style={{ width: 76 }} />
+          )}
+        </div>
+
+        <div className="sheet-scroll">
+          <div className="seg">
+            <button className={type === 'expense' ? 'on' : ''} onClick={() => switchType('expense')}>Витрата</button>
+            <button className={type === 'income' ? 'on' : ''} onClick={() => switchType('income')}>Дохід</button>
+          </div>
+
+          <div className="amount-box">
+            <div className={`amount-expr num ${expr ? '' : 'placeholder'} ${type === 'income' && expr ? 'income' : ''}`}>
+              {expr || '0'}<span className="cur">₴</span>
+            </div>
+            <div className="amount-result num">
+              {expr && hasOperation(expr) && value !== null ? `= ${money(toKop(value))}` : ''}
+            </div>
+          </div>
+
+          <div className="cat-grid">
+            {sortedCats.map((c) => (
+              <button
+                key={c.id}
+                className={`cat ${categoryId === c.id ? 'on' : ''}`}
+                onClick={() => { setCategoryId(c.id); setHint(''); }}
+              >
+                <span className="ic" style={{ background: c.color + '2e' }}>{c.icon}</span>
+                {c.name}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ marginTop: 14 }}>
+            {type === 'income' && (
+              <>
+                <label className="field">
+                  <span className="lbl">Клієнт</span>
+                  <input
+                    value={clientName}
+                    onChange={(e) => setClientName(e.target.value)}
+                    placeholder="Напр. Кар Двіж"
+                    autoCapitalize="words"
+                    {...textProps}
+                  />
+                </label>
+                {clientSuggestions.length > 0 && (
+                  <div className="suggest" style={{ marginBottom: 8 }}>
+                    {clientSuggestions.map((c) => (
+                      <button key={c.id} onPointerDown={keepFocus} onClick={() => setClientName(c.name)}>{c.name}</button>
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+
+            <label className="field">
+              <span className="lbl">Коментар</span>
+              <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Необов'язково" {...textProps} />
+            </label>
+
+            <div className="field">
+              <span className="lbl">Дата</span>
+              <div className="date-chips">
+                <button className={`chip ${date === todayISO() ? 'on' : ''}`} onClick={() => setDate(todayISO())}>Сьогодні</button>
+                <button className={`chip ${date === addDays(todayISO(), -1) ? 'on' : ''}`} onClick={() => setDate(addDays(todayISO(), -1))}>Вчора</button>
+              </div>
+              <input
+                type="date"
+                value={date}
+                max={addDays(todayISO(), 366)}
+                onChange={(e) => e.target.value && setDate(e.target.value)}
+                style={{ textAlign: 'right' }}
+              />
+            </div>
+
+            {showMore ? (
+              <>
+                <label className="field">
+                  <span className="lbl">Подія</span>
+                  <input value={tag} onChange={(e) => setTag(e.target.value)} placeholder="Напр. Буковель" {...textProps} />
+                </label>
+                {tagSuggestions.length > 0 && (
+                  <div className="suggest">
+                    {tagSuggestions.map((t) => (
+                      <button key={t} onPointerDown={keepFocus} onClick={() => setTag(t)}>{t}</button>
+                    ))}
+                  </div>
+                )}
+              </>
+            ) : (
+              <button className="link" style={{ marginTop: 8, fontSize: 14 }} onClick={() => setShowMore(true)}>
+                + Додати подію / поїздку
+              </button>
+            )}
+          </div>
+        </div>
+
+        {!typing && (
+          <div className="keypad">
+            {KEYS.map((k) => (
+              <button
+                key={k}
+                className={`key ${OPS.includes(k) || k === '⌫' ? 'op' : ''}`}
+                onClick={() => press(k)}
+              >
+                {k}
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="hint">{hint}</div>
+        <button className="save-btn" style={{ opacity: canSave ? 1 : 0.5 }} onClick={save}>
+          {editing ? 'Зберегти зміни' : 'Зберегти'}
+        </button>
+      </div>
+    </>
+  );
+}

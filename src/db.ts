@@ -1,0 +1,109 @@
+import Dexie, { type Table } from 'dexie';
+
+// ---------- Типи даних ----------
+
+export type TxType = 'income' | 'expense';
+
+export interface Category {
+  id?: number;
+  name: string;
+  type: TxType;
+  icon: string; // емодзі
+  color: string;
+  order: number;
+  archived?: boolean;
+}
+
+export interface Client {
+  id?: number;
+  name: string;
+  createdAt: number;
+}
+
+export interface Transaction {
+  id?: number;
+  type: TxType;
+  /** Сума в копійках (ціле число), щоб не було помилок округлення */
+  amount: number;
+  /** Дата у форматі YYYY-MM-DD */
+  date: string;
+  categoryId: number;
+  clientId?: number;
+  note: string;
+  /** Подія / поїздка, напр. «Буковель» */
+  tag?: string;
+  /** Дата приблизна (для імпорту старих записів) */
+  approxDate?: boolean;
+  createdAt: number;
+}
+
+// ---------- Стартові категорії ----------
+
+const DEFAULT_CATEGORIES: Omit<Category, 'id'>[] = [
+  // Витрати
+  { type: 'expense', name: 'Їжа та кафе', icon: '🍔', color: '#f59e0b' },
+  { type: 'expense', name: 'Продукти', icon: '🛒', color: '#84cc16' },
+  { type: 'expense', name: 'Транспорт', icon: '🚕', color: '#eab308' },
+  { type: 'expense', name: 'Техніка', icon: '📷', color: '#3b82f6' },
+  { type: 'expense', name: "Зв'язок і підписки", icon: '📱', color: '#06b6d4' },
+  { type: 'expense', name: 'Реклама', icon: '📣', color: '#ec4899' },
+  { type: 'expense', name: 'Подарунки', icon: '🎁', color: '#f43f5e' },
+  { type: 'expense', name: 'Одяг', icon: '👕', color: '#a855f7' },
+  { type: 'expense', name: 'Розваги', icon: '🎮', color: '#8b5cf6' },
+  { type: 'expense', name: 'Подорожі', icon: '✈️', color: '#14b8a6' },
+  { type: 'expense', name: 'Житло', icon: '🏠', color: '#64748b' },
+  { type: 'expense', name: "Здоров'я", icon: '💊', color: '#10b981' },
+  { type: 'expense', name: 'Інше', icon: '📦', color: '#94a3b8' },
+  // Доходи
+  { type: 'income', name: 'Фотозйомка', icon: '📸', color: '#3b82f6' },
+  { type: 'income', name: 'Відеозйомка', icon: '🎬', color: '#6366f1' },
+  { type: 'income', name: 'Монтаж', icon: '✂️', color: '#06b6d4' },
+  { type: 'income', name: 'Продаж фото', icon: '🖼️', color: '#14b8a6' },
+  { type: 'income', name: 'Оренда', icon: '🔑', color: '#f59e0b' },
+  { type: 'income', name: 'Інше', icon: '💼', color: '#94a3b8' },
+].map((c, i) => ({ ...c, order: i }) as Omit<Category, 'id'>);
+
+// ---------- База даних ----------
+
+class FinanceDB extends Dexie {
+  categories!: Table<Category, number>;
+  clients!: Table<Client, number>;
+  transactions!: Table<Transaction, number>;
+
+  constructor() {
+    super('groshi');
+    this.version(1).stores({
+      categories: '++id, type, order',
+      clients: '++id, name',
+      transactions: '++id, type, date, categoryId, clientId, tag, createdAt',
+    });
+    this.on('populate', (tx) => {
+      tx.table('categories').bulkAdd(DEFAULT_CATEGORIES);
+    });
+  }
+}
+
+export const db = new FinanceDB();
+
+// Просимо браузер не видаляти дані автоматично
+if (navigator.storage?.persist) {
+  navigator.storage.persist().catch(() => {});
+}
+
+// ---------- Допоміжні функції ----------
+
+/** Знаходить клієнта за іменем (без урахування регістру) або створює нового */
+export async function getOrCreateClient(name: string): Promise<number | undefined> {
+  const n = name.trim();
+  if (!n) return undefined;
+  const all = await db.clients.toArray();
+  const found = all.find((c) => c.name.toLowerCase() === n.toLowerCase());
+  if (found) return found.id;
+  return db.clients.add({ name: n, createdAt: Date.now() });
+}
+
+/** Наступний порядковий номер для нової категорії */
+export async function nextCategoryOrder(): Promise<number> {
+  const last = await db.categories.orderBy('order').last();
+  return (last?.order ?? 0) + 1;
+}

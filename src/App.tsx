@@ -1,0 +1,91 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Transaction, TxType } from './db';
+import AddSheet from './components/AddSheet';
+import { IconChart, IconHome, IconList, IconPlus, IconSettings } from './components/Icons';
+import Home from './screens/Home';
+import Records from './screens/Records';
+import Stats from './screens/Stats';
+import Settings from './screens/Settings';
+import LockScreen from './components/LockScreen';
+import { getLockConfig, lockSupported } from './lock';
+
+type Tab = 'home' | 'records' | 'stats' | 'settings';
+
+export default function App() {
+  const [tab, setTab] = useState<Tab>('home');
+  const [recordsPeriod, setRecordsPeriod] = useState<'all' | 'month'>('all');
+  const [sheet, setSheet] = useState<{ editing?: Transaction } | null>(null);
+  // Запам'ятовуємо останній тип запису (витрата/дохід), щоб наступного разу відкривався він
+  const [lastType, setLastType] = useState<TxType>(() => (localStorage.getItem('lastType') as TxType) || 'expense');
+  const [toastMsg, setToastMsg] = useState('');
+  const toastTimer = useRef<number>(0);
+
+  const toast = (m: string) => {
+    setToastMsg(m);
+    clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToastMsg(''), 2200);
+  };
+
+  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+
+  // Блокування: при запуску, і якщо додаток був згорнутий довше хвилини
+  const [locked, setLocked] = useState(() => !!getLockConfig() && lockSupported());
+  useEffect(() => {
+    let hiddenAt = 0;
+    const onVis = () => {
+      if (document.hidden) hiddenAt = Date.now();
+      else if (getLockConfig() && lockSupported() && hiddenAt && Date.now() - hiddenAt > 60_000) setLocked(true);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  if (locked) return <LockScreen onUnlock={() => setLocked(false)} />;
+
+  const openTab = (t: Tab) => {
+    if (t === 'records') setRecordsPeriod('all');
+    setTab(t);
+  };
+
+  return (
+    <>
+      <main className="app">
+        {tab === 'home' && (
+          <Home
+            onOpen={(t) => setSheet({ editing: t })}
+            onShowAll={() => { setRecordsPeriod('month'); setTab('records'); }}
+          />
+        )}
+        {tab === 'records' && <Records key={recordsPeriod} initialPeriod={recordsPeriod} onOpen={(t) => setSheet({ editing: t })} />}
+        {tab === 'stats' && <Stats />}
+        {tab === 'settings' && <Settings toast={toast} />}
+      </main>
+
+      <nav className="tabbar">
+        <div className="tabbar-inner">
+          <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => openTab('home')}><IconHome />Головна</button>
+          <button className={`tab ${tab === 'records' ? 'active' : ''}`} onClick={() => openTab('records')}><IconList />Записи</button>
+          <button className="fab" onClick={() => setSheet({})} aria-label="Додати запис"><IconPlus /></button>
+          <button className={`tab ${tab === 'stats' ? 'active' : ''}`} onClick={() => openTab('stats')}><IconChart />Статистика</button>
+          <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => openTab('settings')}><IconSettings />Налаштув.</button>
+        </div>
+      </nav>
+
+      {sheet && (
+        <AddSheet
+          key={sheet.editing?.id ?? 'new'}
+          editing={sheet.editing}
+          defaultType={lastType}
+          onClose={() => setSheet(null)}
+          onSaved={(m, type) => {
+            toast(m);
+            setLastType(type);
+            localStorage.setItem('lastType', type);
+          }}
+        />
+      )}
+
+      {toastMsg && <div className="toast">{toastMsg}</div>}
+    </>
+  );
+}
