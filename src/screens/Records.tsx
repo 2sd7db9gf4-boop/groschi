@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Transaction, type TxType } from '../db';
-import { isoDate, money, monthRange } from '../format';
+import { isoDate, monthRange } from '../format';
+import { Money } from '../components/Money';
 import { useLookups } from '../hooks';
 import TxList, { sortTx } from '../components/TxList';
 import { IconSearch } from '../components/Icons';
@@ -96,9 +97,9 @@ export default function Records({ onOpen, initialPeriod = 'all' }: { onOpen: (t:
       </div>
 
       <div className="summary-bar">
-        <div className="card"><div className="k">Доходи</div><div className="v num income">{money(inc)}</div></div>
-        <div className="card"><div className="k">Витрати</div><div className="v num">{money(exp)}</div></div>
-        <div className="card"><div className="k">Різниця</div><div className="v num">{money(inc - exp)}</div></div>
+        <div className="card"><div className="k">Доходи</div><div className="v num income"><Money kop={inc} /></div></div>
+        <div className="card"><div className="k">Витрати</div><div className="v num"><Money kop={exp} /></div></div>
+        <div className="card"><div className="k">Різниця</div><div className="v num"><Money kop={inc - exp} /></div></div>
       </div>
 
       {filtered.length === 0 ? (

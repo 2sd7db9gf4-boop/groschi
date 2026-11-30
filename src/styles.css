@@ -336,6 +336,41 @@ input, select, textarea {
 
 .switch-row .state { font-size: 14px; color: var(--text-3); }
 
+/* ================= Валюти ================= */
+.money-tap { cursor: pointer; border-radius: 6px; transition: background .15s; }
+.money-tap:active { background: rgba(255,255,255,0.12); }
+.pop-overlay { position: fixed; inset: 0; z-index: 70; }
+.currency-pop {
+  position: fixed; z-index: 71;
+  background: #f8fafc; color: #0a1020; border-radius: 16px; padding: 12px 14px;
+  box-shadow: 0 12px 40px rgba(0,0,0,0.5);
+  animation: fade .15s ease;
+}
+.cp-uah { font-size: 13px; color: #475569; }
+.cp-row { display: flex; gap: 16px; font-size: 22px; font-weight: 800; margin: 2px 0 6px; }
+.cp-meta { font-size: 12px; color: #64748b; line-height: 1.5; }
+.cp-meta .link { color: #2563eb; }
+
+.cur-chips { display: inline-flex; gap: 4px; background: var(--card); border-radius: 10px; padding: 3px; margin-top: 8px; }
+.cur-chips button { padding: 4px 12px; border-radius: 8px; color: var(--text-2); font-weight: 600; }
+.cur-chips button.on { background: var(--card-2); color: var(--text); }
+
+/* ================= Очікувані оплати ================= */
+.pending-card { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-top: 10px; padding: 14px 16px; }
+.pending-card:active { background: var(--card-2); }
+.pend-item { padding: 12px 14px; }
+.pend-item + .pend-item { border-top: 1px solid var(--line); }
+.pend-top { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.pend-sub { font-size: 13px; color: var(--text-3); margin-top: 2px; }
+.pend-sub.overdue { color: #fbbf24; }
+.pend-actions { display: flex; gap: 8px; margin-top: 10px; }
+.pend-actions button { flex: 1; height: 38px; border-radius: 10px; background: var(--card-2); font-size: 14px; font-weight: 600; }
+.pend-actions button.primary { background: var(--accent); color: #fff; }
+.pend-progress { height: 4px; background: var(--card-2); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+.pend-progress i { display: block; height: 100%; background: var(--income); }
+.toggle-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; background: var(--card); font-size: 14px; color: var(--text-2); margin-top: 8px; }
+.toggle-chip.on { background: rgba(251,191,36,0.15); color: #fbbf24; font-weight: 600; }
+
 /* ================= Налаштування ================= */
 .list { background: var(--card); border-radius: var(--radius); overflow: hidden; }
 .row {

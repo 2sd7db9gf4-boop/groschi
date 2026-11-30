@@ -1,4 +1,4 @@
-import { db, type Category, type Client, type Transaction } from './db';
+import { db, type Category, type Client, type Pending, type Transaction } from './db';
 import { todayISO } from './format';
 
 /**
@@ -14,6 +14,7 @@ interface BackupFile {
   categories: Category[];
   clients: Client[];
   transactions: Transaction[];
+  pending?: Pending[]; // з'явилось у версії додатка з етапу 4
 }
 
 const LAST_KEY = 'groshi-last-backup';
@@ -31,6 +32,7 @@ export async function exportBackup(): Promise<'shared' | 'downloaded' | 'cancell
     categories: await db.categories.toArray(),
     clients: await db.clients.toArray(),
     transactions: await db.transactions.toArray(),
+    pending: await db.pending.toArray(),
   };
   const name = `groshi-backup-${todayISO()}.json`;
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -75,12 +77,14 @@ export async function readBackup(file: File): Promise<BackupFile> {
 
 /** Повністю замінює поточні дані даними з копії */
 export async function restoreBackup(data: BackupFile): Promise<void> {
-  await db.transaction('rw', db.categories, db.clients, db.transactions, async () => {
+  await db.transaction('rw', [db.categories, db.clients, db.transactions, db.pending], async () => {
     await db.transactions.clear();
     await db.clients.clear();
     await db.categories.clear();
+    await db.pending.clear();
     await db.categories.bulkPut(data.categories);
     await db.clients.bulkPut(data.clients);
     await db.transactions.bulkPut(data.transactions);
+    await db.pending.bulkPut(data.pending ?? []);
   });
 }

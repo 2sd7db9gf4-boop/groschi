@@ -10,6 +10,7 @@ import {
 import Donut, { type Slice } from '../components/Donut';
 import BarChart from '../components/BarChart';
 import { IconLeft, IconRight } from '../components/Icons';
+import { Money } from '../components/Money';
 
 const KINDS: { id: PeriodKind; label: string }[] = [
   { id: 'week', label: 'Тиждень' },
@@ -100,7 +101,7 @@ export default function Stats() {
       {/* ---------- Підсумок і порівняння ---------- */}
       <div className="card stat-summary">
         <div className="faint" style={{ fontSize: 14 }}>Залишок за період</div>
-        <div className="stat-big num">{money(data.t.balance)}</div>
+        <div className="stat-big num"><Money kop={data.t.balance} /></div>
         <div className="faint" style={{ fontSize: 13 }}>{plural(data.t.count, 'запис', 'записи', 'записів')}</div>
       </div>
 
@@ -201,7 +202,7 @@ export default function Stats() {
             <div className="faint" style={{ fontSize: 12 }}>За {n} міс.</div>
             {v ? (
               <>
-                <div className="num" style={{ fontWeight: 700, marginTop: 4 }}>+{money(Math.round(v.income))}</div>
+                <div className="num" style={{ fontWeight: 700, marginTop: 4 }}><Money kop={Math.round(v.income)} sign /></div>
                 <div className="num muted" style={{ fontSize: 14 }}>−{money(Math.round(v.expense))}</div>
                 {v.months < n && <div className="faint" style={{ fontSize: 11, marginTop: 4 }}>є дані лише за {v.months} міс.</div>}
               </>
@@ -231,7 +232,7 @@ function CompareRow({ label, now, prev, goodWhenUp }: { label: string; now: numb
         <div className="faint num" style={{ fontSize: 13 }}>було {money(prev)}</div>
       </span>
       <span style={{ textAlign: 'right' }}>
-        <div className="num" style={{ fontWeight: 700 }}>{money(now)}</div>
+        <div className="num" style={{ fontWeight: 700 }}><Money kop={now} /></div>
         <div className={`delta num ${good === null ? '' : good ? 'good' : 'bad'}`}>
           {diff === 0 ? 'без змін' : `${up ? '▲' : '▼'} ${pct === null ? money(Math.abs(diff)) : `${Math.abs(pct) >= 10 ? Math.round(Math.abs(pct)) : Math.abs(pct).toFixed(1).replace('.', ',')}%`}`}
         </div>

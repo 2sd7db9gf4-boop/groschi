@@ -1,6 +1,7 @@
 import type { Transaction } from '../db';
 import { dayTitle, money } from '../format';
 import { useLookups } from '../hooks';
+import { formatForeign } from '../rates';
 
 interface Props {
   items: Transaction[];
@@ -35,7 +36,12 @@ export default function TxList({ items, onOpen }: Props) {
               const cat = catById.get(t.categoryId);
               const client = t.clientId ? clientById.get(t.clientId)?.name : undefined;
               const title = client || t.note || cat?.name || 'Без категорії';
-              const sub = [client || t.note ? cat?.name : undefined, client ? t.note : undefined, t.tag ? `📍 ${t.tag}` : undefined]
+              const sub = [
+                t.origCurrency && t.origAmount ? formatForeign(t.origAmount, t.origCurrency) : undefined,
+                client || t.note ? cat?.name : undefined,
+                client ? t.note : undefined,
+                t.tag ? `📍 ${t.tag}` : undefined,
+              ]
                 .filter(Boolean)
                 .join(' · ');
               return (

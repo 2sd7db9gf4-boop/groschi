@@ -7,6 +7,8 @@ import Records from './screens/Records';
 import Stats from './screens/Stats';
 import Settings from './screens/Settings';
 import LockScreen from './components/LockScreen';
+import PendingSheet from './components/PendingSheet';
+import { CurrencyProvider } from './components/Money';
 import { getLockConfig, lockSupported } from './lock';
 
 type Tab = 'home' | 'records' | 'stats' | 'settings';
@@ -14,7 +16,8 @@ type Tab = 'home' | 'records' | 'stats' | 'settings';
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
   const [recordsPeriod, setRecordsPeriod] = useState<'all' | 'month'>('all');
-  const [sheet, setSheet] = useState<{ editing?: Transaction } | null>(null);
+  const [sheet, setSheet] = useState<{ editing?: Transaction; unpaid?: boolean } | null>(null);
+  const [pendingOpen, setPendingOpen] = useState(false);
   // Запам'ятовуємо останній тип запису (витрата/дохід), щоб наступного разу відкривався він
   const [lastType, setLastType] = useState<TxType>(() => (localStorage.getItem('lastType') as TxType) || 'expense');
   const [toastMsg, setToastMsg] = useState('');
@@ -48,12 +51,13 @@ export default function App() {
   };
 
   return (
-    <>
+    <CurrencyProvider>
       <main className="app">
         {tab === 'home' && (
           <Home
             onOpen={(t) => setSheet({ editing: t })}
             onShowAll={() => { setRecordsPeriod('month'); setTab('records'); }}
+            onPending={() => setPendingOpen(true)}
           />
         )}
         {tab === 'records' && <Records key={recordsPeriod} initialPeriod={recordsPeriod} onOpen={(t) => setSheet({ editing: t })} />}
@@ -71,10 +75,15 @@ export default function App() {
         </div>
       </nav>
 
+      {pendingOpen && (
+        <PendingSheet onClose={() => setPendingOpen(false)} onAdd={() => setSheet({ unpaid: true })} toast={toast} />
+      )}
+
       {sheet && (
         <AddSheet
-          key={sheet.editing?.id ?? 'new'}
+          key={sheet.editing?.id ?? (sheet.unpaid ? 'unpaid' : 'new')}
           editing={sheet.editing}
+          presetUnpaid={sheet.unpaid}
           defaultType={lastType}
           onClose={() => setSheet(null)}
           onSaved={(m, type) => {
@@ -86,6 +95,6 @@ export default function App() {
       )}
 
       {toastMsg && <div className="toast">{toastMsg}</div>}
-    </>
+    </CurrencyProvider>
   );
 }

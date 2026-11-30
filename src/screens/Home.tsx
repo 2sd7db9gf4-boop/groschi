@@ -1,16 +1,18 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Transaction } from '../db';
-import { money, monthName, monthRange } from '../format';
+import { money, monthName, monthRange, plural, todayISO } from '../format';
 import TxList, { sortTx } from '../components/TxList';
 import { IconLeft, IconRight } from '../components/Icons';
+import { Money } from '../components/Money';
 
 interface Props {
   onOpen: (t: Transaction) => void;
   onShowAll: () => void;
+  onPending: () => void;
 }
 
-export default function Home({ onOpen, onShowAll }: Props) {
+export default function Home({ onOpen, onShowAll, onPending }: Props) {
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const isCurrent = ym.y === now.getFullYear() && ym.m === now.getMonth();
@@ -32,6 +34,10 @@ export default function Home({ onOpen, onShowAll }: Props) {
   const totalBalance = sum(all, 'income') - sum(all, 'expense');
   const recent = sortTx(monthTx ?? []).slice(0, 15);
 
+  const pendingList = useLiveQuery(() => db.pending.toArray(), []) ?? [];
+  const pendingSum = pendingList.reduce((s, p) => s + p.amount, 0);
+  const overdue = pendingList.filter((p) => p.dueDate && p.dueDate < todayISO()).length;
+
   return (
     <>
       <h1 className="screen-title">Гроші</h1>
@@ -43,23 +49,38 @@ export default function Home({ onOpen, onShowAll }: Props) {
           <button onClick={() => shift(1)} disabled={isCurrent} aria-label="Наступний місяць"><IconRight /></button>
         </div>
         <div className="hero-caption">Залишок за місяць</div>
-        <div className="hero-balance num">{money(inc - exp)}</div>
+        <div className="hero-balance num"><Money kop={inc - exp} /></div>
         <div className="hero-row">
           <div className="hero-pill">
             <div className="k">Доходи</div>
-            <div className="v num">{money(inc)}</div>
+            <div className="v num"><Money kop={inc} /></div>
           </div>
           <div className="hero-pill">
             <div className="k">Витрати</div>
-            <div className="v num">{money(exp)}</div>
+            <div className="v num"><Money kop={exp} /></div>
           </div>
         </div>
       </div>
 
       <div className="card total-line">
         <span className="muted">Загальний баланс</span>
-        <strong className="num">{money(totalBalance)}</strong>
+        <strong className="num"><Money kop={totalBalance} /></strong>
       </div>
+
+      {pendingList.length > 0 && (
+        <button className="card pending-card" onClick={onPending}>
+          <span style={{ fontSize: 24 }}>⏳</span>
+          <span className="grow" style={{ flex: 1 }}>
+            <div>Очікую оплати</div>
+            <div className="faint" style={{ fontSize: 13 }}>
+              {plural(pendingList.length, 'оплата', 'оплати', 'оплат')}
+              {overdue > 0 && <span style={{ color: '#fbbf24' }}> · {overdue} прострочено</span>}
+            </div>
+          </span>
+          <strong className="num" style={{ color: '#fbbf24' }}>{money(pendingSum)}</strong>
+          <span className="faint">›</span>
+        </button>
+      )}
 
       {monthTx && monthTx.length === 0 ? (
         <div className="empty">

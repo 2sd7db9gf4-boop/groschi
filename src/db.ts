@@ -34,6 +34,27 @@ export interface Transaction {
   tag?: string;
   /** Дата приблизна (для імпорту старих записів) */
   approxDate?: boolean;
+  /** Якщо суму вводили у валюті: скільки, в якій і за яким курсом перераховано */
+  origAmount?: number; // у валюті, напр. 100.5
+  origCurrency?: 'USD' | 'EUR';
+  rate?: number;
+  createdAt: number;
+}
+
+/** Очікувана оплата: робота виконана, гроші ще не прийшли */
+export interface Pending {
+  id?: number;
+  clientId?: number;
+  /** Скільки ще мають заплатити (копійки) */
+  amount: number;
+  /** Повна сума за роботу (копійки) — для смужки прогресу при частковій оплаті */
+  total: number;
+  categoryId: number;
+  /** Дата роботи (зйомки) */
+  date: string;
+  /** До якої дати обіцяли заплатити */
+  dueDate?: string;
+  note: string;
   createdAt: number;
 }
 
@@ -69,6 +90,7 @@ class FinanceDB extends Dexie {
   categories!: Table<Category, number>;
   clients!: Table<Client, number>;
   transactions!: Table<Transaction, number>;
+  pending!: Table<Pending, number>;
 
   constructor() {
     super('groshi');
@@ -76,6 +98,10 @@ class FinanceDB extends Dexie {
       categories: '++id, type, order',
       clients: '++id, name',
       transactions: '++id, type, date, categoryId, clientId, tag, createdAt',
+    });
+    // Версія 2: додано очікувані оплати (існуючі дані не змінюються)
+    this.version(2).stores({
+      pending: '++id, clientId, dueDate, createdAt',
     });
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(DEFAULT_CATEGORIES);

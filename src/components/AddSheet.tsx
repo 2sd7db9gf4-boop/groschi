@@ -4,11 +4,14 @@ import { db, getOrCreateClient, type Transaction, type TxType } from '../db';
 import { evaluate, hasOperation } from '../calc';
 import { addDays, fromKop, money, toKop, todayISO } from '../format';
 import { useLookups } from '../hooks';
+import { formatForeign, rateStr, SYMBOL, useRates, type Currency } from '../rates';
 
 interface Props {
   /** Запис для редагування; якщо немає — створюємо новий */
   editing?: Transaction;
   defaultType: TxType;
+  /** Відкрити одразу як «дохід, ще не оплачено» */
+  presetUnpaid?: boolean;
   onClose: () => void;
   onSaved: (message: string, type: TxType) => void;
 }
@@ -19,11 +22,17 @@ const OPS = ['+', '×', '−'];
 /** Перетворює збережену суму назад у текст для редагування: 1500.5 → «1500,5» */
 const exprFromAmount = (kop: number) => String(fromKop(kop)).replace('.', ',');
 
-export default function AddSheet({ editing, defaultType, onClose, onSaved }: Props) {
+export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, onSaved }: Props) {
   const { categories, clients, clientById } = useLookups();
 
-  const [type, setType] = useState<TxType>(editing?.type ?? defaultType);
-  const [expr, setExpr] = useState(editing ? exprFromAmount(editing.amount) : '');
+  const [type, setType] = useState<TxType>(editing?.type ?? (presetUnpaid ? 'income' : defaultType));
+  const [currency, setCurrency] = useState<Currency>(editing?.origCurrency ?? 'UAH');
+  const [expr, setExpr] = useState(
+    editing ? (editing.origAmount ? String(editing.origAmount).replace('.', ',') : exprFromAmount(editing.amount)) : '',
+  );
+  const [unpaid, setUnpaid] = useState(Boolean(presetUnpaid)); // «Ще не оплачено» → в очікувані оплати
+  const [dueDate, setDueDate] = useState('');
+  const rates = useRates();
   const [categoryId, setCategoryId] = useState<number | undefined>(editing?.categoryId);
   const [clientName, setClientName] = useState(editing?.clientId ? clientById.get(editing.clientId)?.name ?? '' : '');
   const [note, setNote] = useState(editing?.note ?? '');
@@ -77,7 +86,19 @@ export default function AddSheet({ editing, defaultType, onClose, onSaved }: Pro
   }, [recent, tag]);
 
   const value = evaluate(expr);
-  const canSave = value !== null && value > 0 && categoryId !== undefined;
+
+  // Валюта: дохід перераховуємо за курсом купівлі банку (ви продаєте валюту),
+  // витрату — за курсом продажу. Для старого запису лишаємо курс, за яким його збережено.
+  const rate: number | null =
+    currency === 'UAH'
+      ? 1
+      : editing?.origCurrency === currency && editing.rate
+        ? editing.rate
+        : rates
+          ? type === 'income' ? rates[currency].buy : rates[currency].sell
+          : null;
+  const uah = value !== null && rate !== null ? Math.round(value * rate * 100) / 100 : null;
+  const canSave = uah !== null && uah > 0 && categoryId !== undefined;
 
   function press(key: string) {
     setHint('');
@@ -106,24 +127,46 @@ export default function AddSheet({ editing, defaultType, onClose, onSaved }: Pro
 
   async function save() {
     if (value === null || value <= 0) return setHint('Введіть суму');
+    if (uah === null) return setHint('Немає курсу валют — потрібен інтернет');
     if (categoryId === undefined) return setHint('Оберіть категорію');
     const clientId = type === 'income' ? await getOrCreateClient(clientName) : undefined;
+    const foreign = currency !== 'UAH';
+
+    if (unpaid && type === 'income' && !editing) {
+      await db.pending.add({
+        clientId,
+        amount: toKop(uah),
+        total: toKop(uah),
+        categoryId,
+        date,
+        dueDate: dueDate || undefined,
+        note: [note.trim(), foreign ? `${formatForeign(value, currency)} за курсом ${rateStr(rate!)}` : ''].filter(Boolean).join(' · '),
+        createdAt: Date.now(),
+      });
+      onSaved(`Додано в очікувані оплати: ${money(toKop(uah))}`, type);
+      onClose();
+      return;
+    }
+
     const data: Omit<Transaction, 'id' | 'createdAt'> = {
       type,
-      amount: toKop(value),
+      amount: toKop(uah),
       date,
       categoryId,
       clientId,
       note: note.trim(),
       tag: tag.trim() || undefined,
       approxDate: editing?.date === date ? editing?.approxDate : false,
+      origAmount: foreign ? value : undefined,
+      origCurrency: foreign ? currency : undefined,
+      rate: foreign ? rate! : undefined,
     };
     if (editing?.id) {
       await db.transactions.update(editing.id, data);
       onSaved('Зміни збережено', type);
     } else {
       await db.transactions.add({ ...data, createdAt: Date.now() });
-      onSaved(`${type === 'income' ? 'Дохід' : 'Витрату'} ${money(toKop(value))} додано`, type);
+      onSaved(`${type === 'income' ? 'Дохід' : 'Витрату'} ${money(toKop(uah))} додано`, type);
     }
     onClose();
   }
@@ -172,10 +215,21 @@ export default function AddSheet({ editing, defaultType, onClose, onSaved }: Pro
 
           <div className="amount-box">
             <div className={`amount-expr num ${expr ? '' : 'placeholder'} ${type === 'income' && expr ? 'income' : ''}`}>
-              {expr || '0'}<span className="cur">₴</span>
+              {expr || '0'}<span className="cur">{SYMBOL[currency]}</span>
             </div>
             <div className="amount-result num">
-              {expr && hasOperation(expr) && value !== null ? `= ${money(toKop(value))}` : ''}
+              {currency === 'UAH'
+                ? expr && hasOperation(expr) && value !== null ? `= ${money(toKop(value))}` : ''
+                : rate === null
+                  ? 'Немає курсу — потрібен інтернет'
+                  : value !== null && uah !== null
+                    ? `${hasOperation(expr) ? `= ${formatForeign(value, currency)} ` : ''}= ${money(toKop(uah))} · курс ${rateStr(rate)}`
+                    : `курс ${rateStr(rate)}`}
+            </div>
+            <div className="cur-chips">
+              {(['UAH', 'USD', 'EUR'] as Currency[]).map((c) => (
+                <button key={c} className={currency === c ? 'on' : ''} onClick={() => setCurrency(c)}>{SYMBOL[c]}</button>
+              ))}
             </div>
           </div>
 
@@ -220,8 +274,22 @@ export default function AddSheet({ editing, defaultType, onClose, onSaved }: Pro
               <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Необов'язково" {...textProps} />
             </label>
 
+            {type === 'income' && !editing && (
+              <>
+                <button className={`toggle-chip ${unpaid ? 'on' : ''}`} style={{ marginBottom: 8 }} onClick={() => setUnpaid(!unpaid)}>
+                  ⏳ {unpaid ? 'Ще не оплачено — піде в «Очікую оплати»' : 'Ще не оплачено?'}
+                </button>
+                {unpaid && (
+                  <label className="field" style={{ marginBottom: 8 }}>
+                    <span className="lbl">Заплатять до</span>
+                    <input type="date" value={dueDate} min={date} onChange={(e) => setDueDate(e.target.value)} />
+                  </label>
+                )}
+              </>
+            )}
+
             <div className="field">
-              <span className="lbl">Дата</span>
+              <span className="lbl">{unpaid ? 'Робота' : 'Дата'}</span>
               <div className="date-chips">
                 <button className={`chip ${date === todayISO() ? 'on' : ''}`} onClick={() => setDate(todayISO())}>Сьогодні</button>
                 <button className={`chip ${date === addDays(todayISO(), -1) ? 'on' : ''}`} onClick={() => setDate(addDays(todayISO(), -1))}>Вчора</button>
@@ -272,7 +340,7 @@ export default function AddSheet({ editing, defaultType, onClose, onSaved }: Pro
         )}
         <div className="hint">{hint}</div>
         <button className="save-btn" style={{ opacity: canSave ? 1 : 0.5 }} onClick={save}>
-          {editing ? 'Зберегти зміни' : 'Зберегти'}
+          {editing ? 'Зберегти зміни' : unpaid && type === 'income' ? 'Додати в очікувані' : 'Зберегти'}
         </button>
       </div>
     </>
