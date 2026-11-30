@@ -9,6 +9,9 @@ import Settings from './screens/Settings';
 import LockScreen from './components/LockScreen';
 import PendingSheet from './components/PendingSheet';
 import { CurrencyProvider } from './components/Money';
+import PlanningSheets, { type PlanningKind } from './components/Planning';
+import { processRecurring } from './recurring';
+import { plural } from './format';
 import { getLockConfig, lockSupported } from './lock';
 
 type Tab = 'home' | 'records' | 'stats' | 'settings';
@@ -18,6 +21,17 @@ export default function App() {
   const [recordsPeriod, setRecordsPeriod] = useState<'all' | 'month'>('all');
   const [sheet, setSheet] = useState<{ editing?: Transaction; unpaid?: boolean } | null>(null);
   const [pendingOpen, setPendingOpen] = useState(false);
+  const [plan, setPlan] = useState<PlanningKind | null>(null);
+
+  // Регулярні платежі з автозаписом: перевіряємо при запуску й коли додаток знову відкрили
+  useEffect(() => {
+    const run = () => processRecurring().then((n) => n > 0 && toast(`Автоматично записано: ${plural(n, 'регулярний платіж', 'регулярні платежі', 'регулярних платежів')}`)).catch(() => {});
+    run();
+    const onVis = () => { if (!document.hidden) run(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Запам'ятовуємо останній тип запису (витрата/дохід), щоб наступного разу відкривався він
   const [lastType, setLastType] = useState<TxType>(() => (localStorage.getItem('lastType') as TxType) || 'expense');
   const [toastMsg, setToastMsg] = useState('');
@@ -58,6 +72,8 @@ export default function App() {
             onOpen={(t) => setSheet({ editing: t })}
             onShowAll={() => { setRecordsPeriod('month'); setTab('records'); }}
             onPending={() => setPendingOpen(true)}
+            onPlan={setPlan}
+            toast={toast}
           />
         )}
         {tab === 'records' && <Records key={recordsPeriod} initialPeriod={recordsPeriod} onOpen={(t) => setSheet({ editing: t })} />}
@@ -74,6 +90,8 @@ export default function App() {
           <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => openTab('settings')}><IconSettings />Налаштув.</button>
         </div>
       </nav>
+
+      {plan && <PlanningSheets kind={plan} onClose={() => setPlan(null)} toast={toast} />}
 
       {pendingOpen && (
         <PendingSheet onClose={() => setPendingOpen(false)} onAdd={() => setSheet({ unpaid: true })} toast={toast} />

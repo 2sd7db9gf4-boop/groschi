@@ -1,18 +1,22 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Transaction } from '../db';
+import { db, getStartBalance, type Transaction } from '../db';
 import { money, monthName, monthRange, plural, todayISO } from '../format';
 import TxList, { sortTx } from '../components/TxList';
 import { IconLeft, IconRight } from '../components/Icons';
 import { Money } from '../components/Money';
+import { Budgets, Goals, Reminders } from '../components/HomePlan';
+import type { PlanningKind } from '../components/Planning';
 
 interface Props {
   onOpen: (t: Transaction) => void;
   onShowAll: () => void;
   onPending: () => void;
+  onPlan: (k: PlanningKind) => void;
+  toast: (m: string) => void;
 }
 
-export default function Home({ onOpen, onShowAll, onPending }: Props) {
+export default function Home({ onOpen, onShowAll, onPending, onPlan, toast }: Props) {
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const isCurrent = ym.y === now.getFullYear() && ym.m === now.getMonth();
@@ -31,7 +35,8 @@ export default function Home({ onOpen, onShowAll, onPending }: Props) {
 
   const inc = sum(monthTx, 'income');
   const exp = sum(monthTx, 'expense');
-  const totalBalance = sum(all, 'income') - sum(all, 'expense');
+  const start = useLiveQuery(() => getStartBalance(), []) ?? 0;
+  const totalBalance = start + sum(all, 'income') - sum(all, 'expense');
   const recent = sortTx(monthTx ?? []).slice(0, 15);
 
   const pendingList = useLiveQuery(() => db.pending.toArray(), []) ?? [];
@@ -82,6 +87,11 @@ export default function Home({ onOpen, onShowAll, onPending }: Props) {
         </button>
       )}
 
+      {isCurrent && <Reminders toast={toast} />}
+      <Budgets monthTx={monthTx ?? []} isCurrentMonth={isCurrent} onOpen={onPlan} />
+      {isCurrent && <Goals onOpen={onPlan} />}
+
+      {monthTx && monthTx.length > 0 && <div className="section-title">Записи</div>}
       {monthTx && monthTx.length === 0 ? (
         <div className="empty">
           <div className="big">🪙</div>

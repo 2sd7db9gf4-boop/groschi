@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import Sheet from '../components/Sheet';
+import { evaluate } from '../calc';
+import { toKop } from '../format';
+import PlanningSheets, { type PlanningKind } from '../components/Planning';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, nextCategoryOrder, type Category, type Client, type TxType } from '../db';
 import { money, plural } from '../format';
@@ -21,6 +25,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
   const [editCat, setEditCat] = useState<Partial<Category> | null>(null);
   const [editClient, setEditClient] = useState<Client | null>(null);
   const [importing, setImporting] = useState(false);
+  const [plan, setPlan] = useState<PlanningKind | null>(null);
   const [security, setSecurity] = useState(false);
   const [lockCfg, setLockCfg] = useState(getLockConfig());
   const [lastBackup, setLastBackup] = useState(lastBackupAt());
@@ -123,6 +128,23 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
         </div>
       )}
 
+      <div className="section-title">Планування</div>
+      <div className="list">
+        {([
+          ['budgets', '📊', 'Бюджети на категорії'],
+          ['recurring', '🔁', 'Регулярні платежі'],
+          ['goals', '🎯', 'Цілі накопичення'],
+          ['templates', '⭐', 'Шаблони записів'],
+          ['start', '💰', 'Початковий залишок'],
+        ] as [PlanningKind, string, string][]).map(([k, ic, label]) => (
+          <button key={k} className="row" onClick={() => setPlan(k)}>
+            <span className="row-ic" style={{ background: 'var(--card-2)' }}>{ic}</span>
+            <span className="grow">{label}</span>
+            <span className="chev">›</span>
+          </button>
+        ))}
+      </div>
+
       <div className="section-title">Безпека</div>
       <div className="list">
         <button className="row switch-row" onClick={() => (lockSupported() ? setSecurity(true) : alert(
@@ -168,6 +190,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
         Резервну копію збережіть у «Файли» (iCloud Drive) або надішліть собі в Telegram.
       </div>
 
+      {plan && <PlanningSheets kind={plan} onClose={() => setPlan(null)} toast={toast} />}
       {importing && <ImportSheet onClose={() => setImporting(false)} toast={toast} />}
       {security && <SecuritySheet onClose={() => { setSecurity(false); setLockCfg(getLockConfig()); }} toast={toast} />}
       {editCat && <CategoryEditor initial={editCat} onClose={() => setEditCat(null)} toast={toast} />}
@@ -182,18 +205,20 @@ function CategoryEditor({ initial, onClose, toast }: { initial: Partial<Category
   const [name, setName] = useState(initial.name ?? '');
   const [icon, setIcon] = useState(initial.icon ?? '📦');
   const [color, setColor] = useState(initial.color ?? COLORS[0]);
+  const [budget, setBudget] = useState(initial.budget ? String(initial.budget / 100) : '');
   const isNew = !initial.id;
-
-  useLockScroll();
+  const isExpense = initial.type === 'expense';
 
   async function save() {
     const n = name.trim();
     if (!n) return;
+    const b = evaluate(budget);
+    const budgetKop = isExpense && b && b > 0 ? toKop(b) : undefined;
     if (isNew) {
-      await db.categories.add({ name: n, icon, color, type: initial.type!, order: await nextCategoryOrder() });
+      await db.categories.add({ name: n, icon, color, type: initial.type!, order: await nextCategoryOrder(), budget: budgetKop });
       toast('Категорію додано');
     } else {
-      await db.categories.update(initial.id!, { name: n, icon, color });
+      await db.categories.update(initial.id!, { name: n, icon, color, budget: budgetKop });
       toast('Категорію збережено');
     }
     onClose();
@@ -227,6 +252,18 @@ function CategoryEditor({ initial, onClose, toast }: { initial: Partial<Category
           <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Назва категорії" autoFocus={isNew} />
         </label>
       </div>
+      {isExpense && (
+        <>
+          <label className="field" style={{ marginBottom: 4 }}>
+            <span className="lbl">Ліміт / міс</span>
+            <input inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Без ліміту" />
+            <span className="faint">₴</span>
+          </label>
+          <div className="faint" style={{ fontSize: 12, margin: '0 4px 14px' }}>
+            На головній буде видно, скільки з ліміту вже витрачено цього місяця.
+          </div>
+        </>
+      )}
       <div className="section-title" style={{ marginTop: 0 }}>Іконка</div>
       <div className="emoji-grid">
         {EMOJIS.map((e, i) => (
@@ -253,7 +290,6 @@ function CategoryEditor({ initial, onClose, toast }: { initial: Partial<Category
 
 function ClientEditor({ client, count, onClose, toast }: { client: Client; count: number; onClose: () => void; toast: (m: string) => void }) {
   const [name, setName] = useState(client.name);
-  useLockScroll();
 
   async function save() {
     const n = name.trim();
@@ -300,28 +336,3 @@ function ClientEditor({ client, count, onClose, toast }: { client: Client; count
   );
 }
 
-// ---------------- Спільне ----------------
-
-function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
-  return (
-    <>
-      <div className="overlay" onClick={onClose} />
-      <div className="sheet">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <button className="link" onClick={onClose}>Закрити</button>
-          <div className="title">{title}</div>
-          <span style={{ width: 60 }} />
-        </div>
-        <div className="sheet-scroll" style={{ paddingBottom: 20 }}>{children}</div>
-      </div>
-    </>
-  );
-}
-
-function useLockScroll() {
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
-}

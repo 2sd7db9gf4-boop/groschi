@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getOrCreateClient, type Transaction, type TxType } from '../db';
+import { db, getOrCreateClient, type Template, type Transaction, type TxType } from '../db';
 import { evaluate, hasOperation } from '../calc';
-import { addDays, fromKop, money, toKop, todayISO } from '../format';
+import { addDays, fromKop, money, monthRange, parseISO, toKop, todayISO } from '../format';
 import { useLookups } from '../hooks';
 import { formatForeign, rateStr, SYMBOL, useRates, type Currency } from '../rates';
 
@@ -19,6 +19,21 @@ interface Props {
 const KEYS = ['7', '8', '9', '⌫', '4', '5', '6', '+', '1', '2', '3', '×', ',', '0', 'к', '−'];
 const OPS = ['+', '×', '−'];
 
+/** Якщо витрати категорії за місяць досягли 80% ліміту або перевищили його — текст попередження */
+async function budgetWarning(categoryId: number, date: string): Promise<string> {
+  const cat = await db.categories.get(categoryId);
+  if (!cat?.budget || cat.type !== 'expense') return '';
+  const d = parseISO(date);
+  const [from, to] = monthRange(d.getFullYear(), d.getMonth());
+  const spent = (await db.transactions.where('date').between(from, to, true, true).toArray())
+    .filter((t) => t.type === 'expense' && t.categoryId === categoryId)
+    .reduce((s, t) => s + t.amount, 0);
+  const pct = Math.round((spent / cat.budget) * 100);
+  if (pct > 100) return ` · ⛔ ${cat.name}: ліміт перевищено`;
+  if (pct >= 80) return ` · ⚠️ ${cat.name}: ${pct}% ліміту`;
+  return '';
+}
+
 /** Перетворює збережену суму назад у текст для редагування: 1500.5 → «1500,5» */
 const exprFromAmount = (kop: number) => String(fromKop(kop)).replace('.', ',');
 
@@ -32,7 +47,9 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
   );
   const [unpaid, setUnpaid] = useState(Boolean(presetUnpaid)); // «Ще не оплачено» → в очікувані оплати
   const [dueDate, setDueDate] = useState('');
+  const [asTemplate, setAsTemplate] = useState(false);
   const rates = useRates();
+  const templates = useLiveQuery(() => db.templates.orderBy('createdAt').toArray(), []) ?? [];
   const [categoryId, setCategoryId] = useState<number | undefined>(editing?.categoryId);
   const [clientName, setClientName] = useState(editing?.clientId ? clientById.get(editing.clientId)?.name ?? '' : '');
   const [note, setNote] = useState(editing?.note ?? '');
@@ -163,11 +180,32 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
     };
     if (editing?.id) {
       await db.transactions.update(editing.id, data);
-      onSaved('Зміни збережено', type);
+      onSaved('Зміни збережено' + (await budgetWarning(categoryId, date)), type);
     } else {
       await db.transactions.add({ ...data, createdAt: Date.now() });
-      onSaved(`${type === 'income' ? 'Дохід' : 'Витрату'} ${money(toKop(uah))} додано`, type);
+      if (asTemplate) {
+        await db.templates.add({
+          type, amount: toKop(uah), categoryId, note: note.trim(),
+          clientName: type === 'income' ? clientName.trim() || undefined : undefined, createdAt: Date.now(),
+        });
+      }
+      onSaved(`${type === 'income' ? 'Дохід' : 'Витрату'} ${money(toKop(uah))} додано` + (await budgetWarning(categoryId, date)), type);
     }
+    onClose();
+  }
+
+  /** Додати запис із шаблону одним натисканням */
+  async function fromTemplate(t: Template) {
+    await db.transactions.add({
+      type: t.type,
+      amount: t.amount,
+      date: todayISO(),
+      categoryId: t.categoryId,
+      clientId: t.clientName ? await getOrCreateClient(t.clientName) : undefined,
+      note: t.note,
+      createdAt: Date.now(),
+    });
+    onSaved(`${t.note || 'Запис'} ${money(t.amount)} додано` + (await budgetWarning(t.categoryId, todayISO())), t.type);
     onClose();
   }
 
@@ -208,6 +246,18 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
         </div>
 
         <div className="sheet-scroll">
+          {!editing && !presetUnpaid && templates.length > 0 && (
+            <div className="tpl-row">
+              {templates.map((t) => {
+                const c = categories.find((x) => x.id === t.categoryId);
+                return (
+                  <button key={t.id} onClick={() => fromTemplate(t)}>
+                    {c?.icon} {t.note || t.clientName || c?.name} <b className="num">{money(t.amount)}</b>
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <div className="seg">
             <button className={type === 'expense' ? 'on' : ''} onClick={() => switchType('expense')}>Витрата</button>
             <button className={type === 'income' ? 'on' : ''} onClick={() => switchType('income')}>Дохід</button>
@@ -302,6 +352,12 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
                 style={{ textAlign: 'right' }}
               />
             </div>
+
+            {!editing && !unpaid && (
+              <button className={`toggle-chip ${asTemplate ? 'on' : ''}`} style={{ marginTop: 8, marginRight: 8 }} onClick={() => setAsTemplate(!asTemplate)}>
+                {asTemplate ? '★ Збережу як шаблон' : '☆ Шаблон'}
+              </button>
+            )}
 
             {showMore ? (
               <>

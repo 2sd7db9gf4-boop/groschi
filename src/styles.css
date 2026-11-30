@@ -371,6 +371,41 @@ input, select, textarea {
 .toggle-chip { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: 999px; background: var(--card); font-size: 14px; color: var(--text-2); margin-top: 8px; }
 .toggle-chip.on { background: rgba(251,191,36,0.15); color: #fbbf24; font-weight: 600; }
 
+/* ================= Планування ================= */
+.budget-input {
+  width: 88px; text-align: right; background: var(--card-2); border: 0; border-radius: 8px;
+  padding: 7px 8px; outline: 0;
+}
+.budget-row { padding: 10px 0; }
+.budget-row + .budget-row { border-top: 1px solid var(--line); }
+.budget-top { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; }
+.budget-bar { position: relative; height: 8px; background: var(--card-2); border-radius: 4px; margin-top: 8px; }
+.budget-bar i { display: block; height: 100%; border-radius: 4px; background: var(--accent); }
+.budget-bar i.warn { background: #f59e0b; }
+.budget-bar i.over { background: var(--danger); }
+.budget-bar b { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--text-2); border-radius: 1px; }
+.budget-note { font-size: 12px; color: var(--text-3); margin-top: 5px; }
+.budget-note.warn { color: #fbbf24; }
+.budget-note.over { color: var(--danger); }
+
+.goal-scroll { display: flex; gap: 10px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.goal-scroll::-webkit-scrollbar { display: none; }
+.goal-card { flex: none; width: 160px; text-align: left; display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; }
+.goal-card:active { background: var(--card-2); }
+.goal-name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.tpl-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 0 0 12px; }
+.tpl-row::-webkit-scrollbar { display: none; }
+.tpl-row button {
+  flex: none; display: flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px;
+  background: var(--card); font-size: 14px; white-space: nowrap;
+}
+.tpl-row button:active { background: var(--card-2); }
+
+.cushion-bar { position: relative; height: 10px; background: var(--card-2); border-radius: 5px; margin: 12px 0 6px; overflow: hidden; }
+.cushion-bar i { display: block; height: 100%; background: var(--income); border-radius: 5px; }
+.cushion-scale { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-3); }
+
 /* ================= Налаштування ================= */
 .list { background: var(--card); border-radius: var(--radius); overflow: hidden; }
 .row {
@@ -400,6 +435,6 @@ input, select, textarea {
 .toast {
   position: fixed; left: 50%; bottom: calc(var(--safe-bottom) + 84px); transform: translateX(-50%);
   background: var(--text); color: var(--bg); font-weight: 600; z-index: 60;
-  padding: 10px 18px; border-radius: 999px; font-size: 14px; white-space: nowrap;
+  padding: 10px 18px; border-radius: 18px; font-size: 14px; width: max-content; max-width: 90vw; text-align: center;
   animation: fade .2s ease;
 }

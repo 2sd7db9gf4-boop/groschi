@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type TxType } from '../db';
+import { db, getStartBalance, type Transaction, type TxType } from '../db';
 import { addDays, money, plural, todayISO } from '../format';
 import { useLookups } from '../hooks';
 import {
@@ -194,6 +194,9 @@ export default function Stats() {
         </>
       )}
 
+      {/* ---------- Подушка безпеки ---------- */}
+      <Cushion all={all} />
+
       {/* ---------- Середні значення (не залежать від обраного періоду) ---------- */}
       <div className="section-title">Середнє на місяць</div>
       <div className="avg-grid">
@@ -214,6 +217,45 @@ export default function Stats() {
       </div>
       <div className="faint" style={{ fontSize: 12, margin: '8px 4px 0', lineHeight: 1.4 }}>
         Рахується за повні минулі місяці, без поточного. При нерегулярних доходах це чесніша цифра, ніж один місяць.
+      </div>
+    </>
+  );
+}
+
+/** На скільки місяців вистачить грошей, якщо доходи раптом зупиняться */
+function Cushion({ all }: { all: Transaction[] }) {
+  const start = useLiveQuery(() => getStartBalance(), []) ?? 0;
+  const t = totals(all);
+  const balance = start + t.balance;
+  const avg = monthlyAverage(all, 6);
+  const avgExp = avg?.expense ?? 0;
+  const months = avgExp > 0 ? balance / avgExp : null;
+  const pct = months !== null ? Math.max(0, Math.min(100, (months / 6) * 100)) : 0;
+  const verdict = months === null ? '' : months < 1 ? '😟 Менше місяця — варто відкладати' : months < 3 ? '🙂 Непогано, але рекомендують 3–6 місяців' : months < 6 ? '💪 Добра подушка' : '🛡️ Чудово — понад пів року';
+
+  return (
+    <>
+      <div className="section-title">Подушка безпеки</div>
+      <div className="card">
+        {months === null ? (
+          <div className="faint" style={{ fontSize: 14, lineHeight: 1.5 }}>
+            Потрібні витрати хоча б за один повний місяць, щоб порахувати, на скільки вистачить грошей.
+          </div>
+        ) : (
+          <>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+              <span className="stat-big num" style={{ fontSize: 28 }}>{months < 0 ? '0' : months.toFixed(1).replace('.', ',')} <span style={{ fontSize: 16, fontWeight: 600 }}>міс.</span></span>
+              <span className="faint" style={{ fontSize: 13 }}>без нових доходів</span>
+            </div>
+            <div className="cushion-bar"><i style={{ width: `${pct}%` }} /></div>
+            <div className="cushion-scale"><span>0</span><span>3 міс.</span><span>6 міс.</span></div>
+            <div style={{ fontSize: 14, marginTop: 10 }}>{verdict}</div>
+            <div className="faint" style={{ fontSize: 12, marginTop: 6, lineHeight: 1.5 }}>
+              Баланс <Money kop={balance} /> ÷ середні витрати {money(Math.round(avgExp))}/міс.
+              {start === 0 && ' Вкажіть «Початковий залишок» у Налаштуваннях, щоб цифра була точною.'}
+            </div>
+          </>
+        )}
       </div>
     </>
   );

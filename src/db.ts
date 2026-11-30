@@ -12,6 +12,51 @@ export interface Category {
   color: string;
   order: number;
   archived?: boolean;
+  /** Ліміт витрат на місяць (копійки), лише для категорій витрат */
+  budget?: number;
+}
+
+/** Регулярний платіж: підписка, оренда, зв'язок тощо */
+export interface Recurring {
+  id?: number;
+  type: TxType;
+  amount: number; // копійки
+  categoryId: number;
+  note: string;
+  period: 'month' | 'year';
+  /** День місяця, у який платіж (1–31) — щоб 31-ше не «з'їжджало» після лютого */
+  day: number;
+  /** Дата наступного платежу */
+  nextDate: string;
+  /** true — записувати автоматично; false — лише нагадувати */
+  auto: boolean;
+}
+
+/** Ціль накопичення */
+export interface Goal {
+  id?: number;
+  name: string;
+  icon: string;
+  target: number; // копійки
+  saved: number; // копійки
+  deadline?: string;
+  createdAt: number;
+}
+
+/** Шаблон запису — додати в одне натискання */
+export interface Template {
+  id?: number;
+  type: TxType;
+  amount: number;
+  categoryId: number;
+  note: string;
+  clientName?: string;
+  createdAt: number;
+}
+
+export interface Setting {
+  key: string;
+  value: number | string;
 }
 
 export interface Client {
@@ -91,6 +136,10 @@ class FinanceDB extends Dexie {
   clients!: Table<Client, number>;
   transactions!: Table<Transaction, number>;
   pending!: Table<Pending, number>;
+  recurring!: Table<Recurring, number>;
+  goals!: Table<Goal, number>;
+  templates!: Table<Template, number>;
+  settings!: Table<Setting, string>;
 
   constructor() {
     super('groshi');
@@ -102,6 +151,13 @@ class FinanceDB extends Dexie {
     // Версія 2: додано очікувані оплати (існуючі дані не змінюються)
     this.version(2).stores({
       pending: '++id, clientId, dueDate, createdAt',
+    });
+    // Версія 3: регулярні платежі, цілі, шаблони, налаштування
+    this.version(3).stores({
+      recurring: '++id, nextDate',
+      goals: '++id, createdAt',
+      templates: '++id, createdAt',
+      settings: 'key',
     });
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(DEFAULT_CATEGORIES);
@@ -126,6 +182,12 @@ export async function getOrCreateClient(name: string): Promise<number | undefine
   const found = all.find((c) => c.name.toLowerCase() === n.toLowerCase());
   if (found) return found.id;
   return db.clients.add({ name: n, createdAt: Date.now() });
+}
+
+/** Початковий залишок — скільки грошей було до початку обліку (копійки) */
+export async function getStartBalance(): Promise<number> {
+  const s = await db.settings.get('startBalance');
+  return typeof s?.value === 'number' ? s.value : 0;
 }
 
 /** Наступний порядковий номер для нової категорії */

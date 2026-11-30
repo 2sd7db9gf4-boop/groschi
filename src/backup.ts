@@ -1,4 +1,4 @@
-import { db, type Category, type Client, type Pending, type Transaction } from './db';
+import { db, type Category, type Client, type Goal, type Pending, type Recurring, type Setting, type Template, type Transaction } from './db';
 import { todayISO } from './format';
 
 /**
@@ -15,6 +15,10 @@ interface BackupFile {
   clients: Client[];
   transactions: Transaction[];
   pending?: Pending[]; // з'явилось у версії додатка з етапу 4
+  recurring?: Recurring[]; // далі — з етапу 5
+  goals?: Goal[];
+  templates?: Template[];
+  settings?: Setting[];
 }
 
 const LAST_KEY = 'groshi-last-backup';
@@ -33,6 +37,10 @@ export async function exportBackup(): Promise<'shared' | 'downloaded' | 'cancell
     clients: await db.clients.toArray(),
     transactions: await db.transactions.toArray(),
     pending: await db.pending.toArray(),
+    recurring: await db.recurring.toArray(),
+    goals: await db.goals.toArray(),
+    templates: await db.templates.toArray(),
+    settings: await db.settings.toArray(),
   };
   const name = `groshi-backup-${todayISO()}.json`;
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -77,14 +85,16 @@ export async function readBackup(file: File): Promise<BackupFile> {
 
 /** Повністю замінює поточні дані даними з копії */
 export async function restoreBackup(data: BackupFile): Promise<void> {
-  await db.transaction('rw', [db.categories, db.clients, db.transactions, db.pending], async () => {
-    await db.transactions.clear();
-    await db.clients.clear();
-    await db.categories.clear();
-    await db.pending.clear();
+  const tables = [db.categories, db.clients, db.transactions, db.pending, db.recurring, db.goals, db.templates, db.settings];
+  await db.transaction('rw', tables, async () => {
+    for (const t of tables) await t.clear();
     await db.categories.bulkPut(data.categories);
     await db.clients.bulkPut(data.clients);
     await db.transactions.bulkPut(data.transactions);
     await db.pending.bulkPut(data.pending ?? []);
+    await db.recurring.bulkPut(data.recurring ?? []);
+    await db.goals.bulkPut(data.goals ?? []);
+    await db.templates.bulkPut(data.templates ?? []);
+    await db.settings.bulkPut(data.settings ?? []);
   });
 }
