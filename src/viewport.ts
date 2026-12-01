@@ -6,7 +6,9 @@
  * Через це низ панелі «зникав» — ніби його щось перекривало.
  *
  * Основне виправлення — в index.html (смуга з годинником більше не прозора).
- * Тут — страховка: міряємо висоту «фіксованого» шару і видимого вікна. Якщо шар довший,
+ * Тут — лише вимірювання для діагностики (рядок унизу Налаштувань) і ручне підлаштування «Вище / Нижче».
+ * (Раніше тут була автоматична страховка-підйом; на iPhone 15 Pro вона піднімала панель зайве — вимкнено.)
+ * Колишній опис страховки: міряємо висоту «фіксованого» шару і видимого вікна. Якщо шар довший,
  * записуємо різницю в CSS-змінну --bottom-gap, і панель та шторки піднімаються у видиму частину.
  */
 
@@ -50,9 +52,10 @@ function measure() {
   const innerH = Math.round(window.innerHeight);
   const clientH = Math.round(document.documentElement.clientHeight);
   const cs = getComputedStyle(safeProbe!);
-  // Якщо фіксований шар довший за видиме вікно — піднімаємо все на різницю (але не на висоту клавіатури)
-  let gap = Math.max(0, fixedH - innerH);
-  if (gap > 120) gap = 0;
+  // Різницю між фіксованим шаром і вікном лише показуємо в діагностиці.
+  // Автоматично НЕ піднімаємо: на iPhone 15 Pro iOS через мить після запуску повідомляв «зазор»,
+  // і панель стрибала вгору з правильного місця (після того як смуга статусу стала непрозорою, обрізання немає).
+  const gap = Math.max(0, fixedH - innerH);
   info = {
     standalone: isStandalone(),
     screenH: Math.round(Math.max(screen.height, screen.width)),
@@ -60,21 +63,21 @@ function measure() {
     safeTop: Math.round(parseFloat(cs.paddingTop) || 0),
     safeBottom: Math.round(parseFloat(cs.paddingBottom) || 0),
   };
-  document.documentElement.style.setProperty('--bottom-gap', `${gap}px`);
+  document.documentElement.style.setProperty('--bottom-gap', '0px');
   applyBarOffset();
 }
 
 // ---------- Ручне підлаштування: «Вище / Нижче» в Налаштуваннях ----------
-// Додатне значення — панель нижче (на стільки pt). Якщо не налаштовано:
-// при піднятті (iPhone «на початковому екрані») опускаємо на 24 pt — це ще вище межі, де iOS обрізає низ.
-const OFFSET_KEY = 'groshi-bar-offset';
-export const DEFAULT_BAR_OFFSET = 24;
+// Додатне значення — панель нижче (на стільки pt), від'ємне — вище. За замовчуванням 0.
+// Ключ «-v2»: попередні значення підбиралися, коли панель ще піднімалася автоматично, — їх ігноруємо.
+const OFFSET_KEY = 'groshi-bar-offset-v2';
+localStorage.removeItem('groshi-bar-offset');
 export const BAR_OFFSET_STEP = 4;
 
 export function getBarOffset(): number {
   const v = localStorage.getItem(OFFSET_KEY);
   if (v !== null && v !== '') return Number(v) || 0;
-  return info.gap > 0 ? DEFAULT_BAR_OFFSET : 0;
+  return 0;
 }
 export function setBarOffset(v: number | null) {
   if (v === null) localStorage.removeItem(OFFSET_KEY);
