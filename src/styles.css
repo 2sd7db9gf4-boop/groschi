@@ -464,3 +464,48 @@ input, select, textarea {
 .cur-warning { font-size: 12px; color: #fbbf24; margin-top: 6px; line-height: 1.4; max-width: 240px; text-align: right; }
 .cur-switch-wrap:not(.compact) .cur-warning { text-align: left; max-width: none; }
 .cur-warning .link { font-size: 12px; padding: 0; }
+
+/* ================= Форма додавання (компактна, без калькулятора) ================= */
+.add-form .sheet-scroll { display: flex; flex-direction: column; gap: 8px; padding-bottom: 4px; }
+.add-form .field { min-height: 42px; }
+.add-form .field + .field { margin-top: 0; }
+.add-form .field input, .add-form .field select { height: 42px; }
+.add-form .suggest { padding-top: 0; }
+.add-form .tpl-row { padding-bottom: 0; }
+.add-form .hint { min-height: 16px; padding-top: 2px; }
+
+.amount-row { display: flex; align-items: center; gap: 8px; }
+.amount-field {
+  position: relative; flex: 1; min-width: 0; display: flex; align-items: center;
+  background: var(--card); border-radius: 14px; height: 56px; padding: 0 14px;
+  border: 2px solid transparent; transition: border-color .15s;
+}
+.amount-field:focus-within { border-color: var(--accent); }
+.amount-field input {
+  flex: 1; min-width: 0; background: none; border: 0; outline: 0;
+  font-size: 30px; font-weight: 800; letter-spacing: -0.5px; height: 100%;
+}
+.amount-field.income input { color: var(--income); }
+.amount-ph {
+  position: absolute; left: 16px; top: 50%; transform: translateY(-50%);
+  color: var(--accent-2); font-size: 17px; font-weight: 600; pointer-events: none;
+}
+.amount-cur { color: var(--text-3); font-size: 22px; font-weight: 700; margin-left: 4px; }
+.amount-row .cur-chips { margin-top: 0; flex: none; }
+.amount-row .cur-chips button { padding: 6px 9px; }
+.amount-conv { font-size: 13px; color: var(--text-2); margin: -4px 4px 0; }
+
+.cat-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.cat-chip {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 6px 10px; border-radius: 999px; font-size: 13.5px;
+  background: var(--card); color: var(--text-2); border: 1.5px solid transparent;
+}
+.cat-chip span { font-size: 15px; }
+.cat-chip.on { color: var(--text); font-weight: 600; }
+
+.opt-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt-row .toggle-chip { margin-top: 0; padding: 7px 12px; font-size: 13.5px; }
+.add-form .field .lbl { width: 66px; }
+.add-form .date-chips .chip { padding: 6px 10px; font-size: 13.5px; }
+.add-form .field input[type="date"] { min-width: 118px; flex: 1; }
