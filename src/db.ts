@@ -51,6 +51,20 @@ export interface Template {
   categoryId: number;
   note: string;
   clientName?: string;
+  accountId?: number;
+  createdAt: number;
+}
+
+/** Рахунок (джерело грошей) для вкладки «Капітал» */
+export type AccountKind = 'cash' | 'card' | 'currency' | 'other';
+export interface Account {
+  id?: number;
+  name: string;
+  kind: AccountKind;
+  currency: 'UAH' | 'USD' | 'EUR';
+  /** Баланс у копійках/центах валюти рахунку */
+  balance: number;
+  order: number;
   createdAt: number;
 }
 
@@ -83,6 +97,10 @@ export interface Transaction {
   origAmount?: number; // у валюті, напр. 100.5
   origCurrency?: 'USD' | 'EUR';
   rate?: number;
+  /** Рахунок, з якого/на який пішли гроші (необов'язково) */
+  accountId?: number;
+  /** На скільки цей запис змінив баланс рахунку (у копійках/центах рахунку) — щоб точно відкотити при редагуванні */
+  accountDelta?: number;
   createdAt: number;
 }
 
@@ -140,6 +158,7 @@ class FinanceDB extends Dexie {
   goals!: Table<Goal, number>;
   templates!: Table<Template, number>;
   settings!: Table<Setting, string>;
+  accounts!: Table<Account, number>;
 
   constructor() {
     super('groshi');
@@ -159,8 +178,21 @@ class FinanceDB extends Dexie {
       templates: '++id, createdAt',
       settings: 'key',
     });
+    // Версія 4: «Капітал» — рахунки; записи можуть бути прив'язані до рахунку
+    this.version(4)
+      .stores({
+        accounts: '++id, order',
+        transactions: '++id, type, date, categoryId, clientId, tag, createdAt, accountId',
+      })
+      .upgrade(async (tx) => {
+        // Початковий стан: один рахунок «Основний» з балансом 19 400 ₴. Старі записи не змінюються.
+        if ((await tx.table('accounts').count()) === 0) {
+          await tx.table('accounts').add({ name: 'Основний', kind: 'other', currency: 'UAH', balance: 1940000, order: 0, createdAt: Date.now() });
+        }
+      });
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(DEFAULT_CATEGORIES);
+      tx.table('accounts').add({ name: 'Основний', kind: 'other', currency: 'UAH', balance: 0, order: 0, createdAt: Date.now() });
     });
   }
 }

@@ -8,7 +8,7 @@ import { firstDate } from '../recurring';
 import { monthlyAverage } from '../stats';
 import Sheet from './Sheet';
 
-export type PlanningKind = 'budgets' | 'recurring' | 'goals' | 'templates' | 'start';
+export type PlanningKind = 'budgets' | 'recurring' | 'goals' | 'templates';
 
 interface Props { kind: PlanningKind; onClose: () => void; toast: (m: string) => void }
 
@@ -16,8 +16,7 @@ export default function PlanningSheets({ kind, onClose, toast }: Props) {
   if (kind === 'budgets') return <BudgetsSheet onClose={onClose} toast={toast} />;
   if (kind === 'recurring') return <RecurringSheet onClose={onClose} toast={toast} />;
   if (kind === 'goals') return <GoalsSheet onClose={onClose} toast={toast} />;
-  if (kind === 'templates') return <TemplatesSheet onClose={onClose} toast={toast} />;
-  return <StartBalanceSheet onClose={onClose} toast={toast} />;
+  return <TemplatesSheet onClose={onClose} toast={toast} />;
 }
 
 type SubProps = Omit<Props, 'kind'>;
@@ -395,35 +394,6 @@ function TemplatesSheet({ onClose, toast }: SubProps) {
           })}
         </div>
       )}
-    </Sheet>
-  );
-}
-
-// ======================= Початковий залишок =======================
-
-function StartBalanceSheet({ onClose, toast }: SubProps) {
-  const current = useLiveQuery(() => db.settings.get('startBalance'), []);
-  const [value, setValue] = useState<string | null>(null);
-  const shown = value ?? (typeof current?.value === 'number' ? kopToInput(current.value) : '');
-
-  async function save() {
-    const v = evaluate(shown);
-    await db.settings.put({ key: 'startBalance', value: v ? toKop(v) : 0 });
-    toast('Початковий залишок збережено');
-    onClose();
-  }
-
-  return (
-    <Sheet title="Початковий залишок" onClose={onClose}>
-      <p className="muted" style={{ fontSize: 14, lineHeight: 1.5, marginTop: 0 }}>
-        Скільки грошей у вас було до початку обліку (готівка + картки). Без цього «Загальний баланс»
-        показує лише різницю між записаними доходами й витратами, і «подушка безпеки» буде неточною.
-      </p>
-      <label className="field"><span className="lbl">Сума</span>
-        <input inputMode="decimal" value={shown} onChange={(e) => setValue(e.target.value)} placeholder="0" autoFocus />
-        <span className="faint">₴</span>
-      </label>
-      <button className="btn primary" style={{ marginTop: 16 }} onClick={save}>Зберегти</button>
     </Sheet>
   );
 }

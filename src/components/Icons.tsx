@@ -36,3 +36,10 @@ export const IconLeft = () => (
 export const IconRight = () => (
   <svg {...base} width="18" height="18"><path d="m9 18 6-6-6-6" /></svg>
 );
+export const IconWallet = () => (
+  <svg {...base}>
+    <path d="M3 7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v1" />
+    <path d="M3 7v10a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2z" />
+    <path d="M16.5 13.5h.01" />
+  </svg>
+);

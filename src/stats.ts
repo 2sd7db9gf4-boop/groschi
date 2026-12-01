@@ -153,16 +153,24 @@ export function monthlyAverage(list: Transaction[], months: number, today = new 
   const from = isoDate(new Date(today.getFullYear(), today.getMonth() - months, 1));
   const to = isoDate(new Date(today.getFullYear(), today.getMonth(), 0));
   const t = totals(list.filter((x) => x.date >= from && x.date <= to));
-  // Якщо записів менше, ніж N місяців, ділимо на фактичну кількість місяців з даними
-  const first = list.reduce<string | null>((m, x) => (m === null || x.date < m ? x.date : m), null);
-  let effective = months;
-  if (first && first > from) {
+  // Якщо записів менше, ніж N місяців, ділимо на фактичну кількість місяців з даними.
+  // Доходи й витрати рахуємо окремо: напр., витрати почали записувати пізніше за доходи
+  // (вересень–жовтень без витрат) — тоді ці місяці не повинні «розбавляти» середні витрати.
+  const monthsSinceFirst = (type: Transaction['type']): number => {
+    const first = list.reduce<string | null>((m, x) => (x.type === type && (m === null || x.date < m) ? x.date : m), null);
+    if (!first || first <= from) return months;
     const f = parseISO(first);
-    effective = (today.getFullYear() - f.getFullYear()) * 12 + (today.getMonth() - f.getMonth());
-  }
+    return Math.min(months, (today.getFullYear() - f.getFullYear()) * 12 + (today.getMonth() - f.getMonth()));
+  };
+  const incMonths = monthsSinceFirst('income');
+  const expMonths = monthsSinceFirst('expense');
+  const effective = Math.max(incMonths, expMonths);
   if (effective <= 0) return null;
-  effective = Math.min(effective, months);
-  return { income: t.income / effective, expense: t.expense / effective, months: effective };
+  return {
+    income: incMonths > 0 ? t.income / incMonths : 0,
+    expense: expMonths > 0 ? t.expense / expMonths : 0,
+    months: effective,
+  };
 }
 
 /** Компактна сума для осей: 12 500 → «12,5к» */

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getStartBalance, type Transaction, type TxType } from '../db';
+import { db, type Transaction, type TxType } from '../db';
+import { capitalTotal } from '../accounts';
 import { money, monthName, monthRange, plural, shortDate, todayISO } from '../format';
 import { sortTx } from '../components/TxList';
 import { useLookups } from '../hooks';
-import { IconLeft, IconRight } from '../components/Icons';
-import { CurrencySwitch, Money } from '../components/Money';
+import { IconLeft, IconRight, IconSettings } from '../components/Icons';
+import { CurrencySwitch, Money, useCurrency } from '../components/Money';
 import { Budgets, Goals, Reminders } from '../components/HomePlan';
 import type { PlanningKind } from '../components/Planning';
 
@@ -15,10 +16,12 @@ interface Props {
   onShowAll: (type: TxType) => void;
   onPending: () => void;
   onPlan: (k: PlanningKind) => void;
+  onCapital: () => void;
+  onSettings: () => void;
   toast: (m: string) => void;
 }
 
-export default function Home({ onOpen, onShowAll, onPending, onPlan, toast }: Props) {
+export default function Home({ onOpen, onShowAll, onPending, onPlan, onCapital, onSettings, toast }: Props) {
   const now = new Date();
   const [ym, setYm] = useState({ y: now.getFullYear(), m: now.getMonth() });
   const isCurrent = ym.y === now.getFullYear() && ym.m === now.getMonth();
@@ -30,15 +33,16 @@ export default function Home({ onOpen, onShowAll, onPending, onPlan, toast }: Pr
 
   const [from, to] = monthRange(ym.y, ym.m);
   const monthTx = useLiveQuery(() => db.transactions.where('date').between(from, to, true, true).toArray(), [from, to]);
-  const all = useLiveQuery(() => db.transactions.toArray(), []);
 
   const sum = (list: Transaction[] | undefined, type: 'income' | 'expense') =>
     (list ?? []).filter((t) => t.type === type).reduce((s, t) => s + t.amount, 0);
 
   const inc = sum(monthTx, 'income');
   const exp = sum(monthTx, 'expense');
-  const start = useLiveQuery(() => getStartBalance(), []) ?? 0;
-  const totalBalance = start + sum(all, 'income') - sum(all, 'expense');
+  // «Скільки грошей зараз» — з вкладки «Капітал» (окремі рахунки), а не з історії
+  const accounts = useLiveQuery(() => db.accounts.toArray(), []) ?? [];
+  const { rates } = useCurrency();
+  const capital = capitalTotal(accounts, rates);
   const sorted = sortTx(monthTx ?? []);
 
   const pendingList = useLiveQuery(() => db.pending.toArray(), []) ?? [];
@@ -49,7 +53,10 @@ export default function Home({ onOpen, onShowAll, onPending, onPlan, toast }: Pr
     <>
       <div className="home-head">
         <h1 className="screen-title">Гроші</h1>
-        <CurrencySwitch compact />
+        <div className="head-actions">
+          <CurrencySwitch compact />
+          <button className="gear-btn" onClick={onSettings} aria-label="Налаштування"><IconSettings /></button>
+        </div>
       </div>
 
       <div className="hero">
@@ -66,10 +73,10 @@ export default function Home({ onOpen, onShowAll, onPending, onPlan, toast }: Pr
         </div>
       </div>
 
-      <div className="card total-line">
-        <span className="muted">Загальний баланс</span>
-        <strong className="num"><Money kop={totalBalance} /></strong>
-      </div>
+      <button className="card total-line" onClick={onCapital}>
+        <span className="muted">💼 Капітал — зараз у мене</span>
+        <strong className="num">{money(capital.total)} <span className="faint">›</span></strong>
+      </button>
 
       {pendingList.length > 0 && (
         <button className="card pending-card" onClick={onPending}>

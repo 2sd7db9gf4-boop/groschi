@@ -536,3 +536,20 @@ input, select, textarea {
 .tcr-bottom { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 12.5px; }
 .tcr-bottom b { font-size: 13.5px; white-space: nowrap; }
 .type-col-more { margin-top: auto; padding: 10px 4px 6px; color: var(--accent-2); font-weight: 600; font-size: 14px; text-align: left; }
+
+/* ================= Капітал, шапка головної ================= */
+.head-actions { display: flex; align-items: flex-start; gap: 8px; margin-top: -8px; }
+.head-actions .cur-switch-wrap.compact { margin-top: 0; }
+.gear-btn { width: 40px; height: 40px; border-radius: 12px; background: var(--card); display: grid; place-items: center; color: var(--text-2); flex: none; }
+.gear-btn svg { width: 22px; height: 22px; }
+.back-link { padding: 4px 0; font-size: 16px; }
+button.total-line { width: 100%; text-align: left; }
+button.total-line:active { background: var(--card-2); }
+.capital-hero .hero-balance { margin-bottom: 4px; }
+.kind-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.kind-row button {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px;
+  border-radius: 12px; background: var(--card); font-size: 12.5px; color: var(--text-2); border: 1.5px solid transparent;
+}
+.kind-row button span { font-size: 22px; }
+.kind-row button.on { border-color: var(--accent); color: var(--text); background: rgba(59,130,246,0.12); }

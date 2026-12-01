@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Transaction, TxType } from './db';
 import AddSheet from './components/AddSheet';
-import { IconChart, IconHome, IconList, IconPlus, IconSettings } from './components/Icons';
+import { IconChart, IconHome, IconList, IconPlus, IconWallet } from './components/Icons';
 import Home from './screens/Home';
 import Records from './screens/Records';
 import Stats from './screens/Stats';
 import Settings from './screens/Settings';
+import Capital from './screens/Capital';
 import LockScreen from './components/LockScreen';
 import PendingSheet from './components/PendingSheet';
 import { CurrencyProvider } from './components/Money';
@@ -14,7 +15,7 @@ import { processRecurring } from './recurring';
 import { plural } from './format';
 import { getLockConfig, lockSupported } from './lock';
 
-type Tab = 'home' | 'records' | 'stats' | 'settings';
+type Tab = 'home' | 'records' | 'capital' | 'stats' | 'settings';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
@@ -78,14 +79,17 @@ export default function App() {
             onShowAll={(type) => { setRecordsFilter((f) => ({ type, n: f.n + 1 })); setTab('records'); }}
             onPending={() => setPendingOpen(true)}
             onPlan={setPlan}
+            onCapital={() => setTab('capital')}
+            onSettings={() => setTab('settings')}
             toast={toast}
           />
         )}
         {tab === 'records' && (
           <Records key={recordsFilter.n} initialType={recordsFilter.type} onOpen={(t) => setSheet({ editing: t })} />
         )}
+        {tab === 'capital' && <Capital toast={toast} />}
         {tab === 'stats' && <Stats />}
-        {tab === 'settings' && <Settings toast={toast} />}
+        {tab === 'settings' && <Settings toast={toast} onBack={() => setTab('home')} />}
       </main>
       </div>
 
@@ -94,8 +98,8 @@ export default function App() {
           <button className={`tab ${tab === 'home' ? 'active' : ''}`} onClick={() => openTab('home')}><IconHome />Головна</button>
           <button className={`tab ${tab === 'records' ? 'active' : ''}`} onClick={() => openTab('records')}><IconList />Записи</button>
           <button className="fab" onClick={() => setSheet({})} aria-label="Додати запис"><IconPlus /></button>
+          <button className={`tab ${tab === 'capital' ? 'active' : ''}`} onClick={() => openTab('capital')}><IconWallet />Капітал</button>
           <button className={`tab ${tab === 'stats' ? 'active' : ''}`} onClick={() => openTab('stats')}><IconChart />Статистика</button>
-          <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => openTab('settings')}><IconSettings />Налаштув.</button>
         </div>
       </nav>
       </div>

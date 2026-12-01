@@ -20,7 +20,7 @@ const EMOJIS = [
 ];
 const COLORS = ['#3b82f6', '#6366f1', '#8b5cf6', '#a855f7', '#ec4899', '#f43f5e', '#f59e0b', '#eab308', '#84cc16', '#10b981', '#14b8a6', '#06b6d4', '#64748b', '#94a3b8'];
 
-export default function Settings({ toast }: { toast: (m: string) => void }) {
+export default function Settings({ toast, onBack }: { toast: (m: string) => void; onBack: () => void }) {
   const { categories, clients } = useLookups();
   const [catType, setCatType] = useState<TxType>('expense');
   const [editCat, setEditCat] = useState<Partial<Category> | null>(null);
@@ -71,6 +71,7 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
 
   return (
     <>
+      <button className="link back-link" onClick={onBack}>‹ Головна</button>
       <h1 className="screen-title">Налаштування</h1>
 
       <div className="section-title" style={{ marginTop: 0 }}>Валюта показу</div>
@@ -144,7 +145,6 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
           ['recurring', '🔁', 'Регулярні платежі'],
           ['goals', '🎯', 'Цілі накопичення'],
           ['templates', '⭐', 'Шаблони записів'],
-          ['start', '💰', 'Початковий залишок'],
         ] as [PlanningKind, string, string][]).map(([k, ic, label]) => (
           <button key={k} className="row" onClick={() => setPlan(k)}>
             <span className="row-ic" style={{ background: 'var(--card-2)' }}>{ic}</span>

@@ -1,4 +1,4 @@
-import { db, type Category, type Client, type Goal, type Pending, type Recurring, type Setting, type Template, type Transaction } from './db';
+import { db, type Category, type Client, type Goal, type Pending, type Recurring, type Setting, type Template, type Transaction, type Account } from './db';
 import { todayISO } from './format';
 
 /**
@@ -19,6 +19,7 @@ interface BackupFile {
   goals?: Goal[];
   templates?: Template[];
   settings?: Setting[];
+  accounts?: Account[]; // з блоку «Капітал»
 }
 
 const LAST_KEY = 'groshi-last-backup';
@@ -41,6 +42,7 @@ export async function exportBackup(): Promise<'shared' | 'downloaded' | 'cancell
     goals: await db.goals.toArray(),
     templates: await db.templates.toArray(),
     settings: await db.settings.toArray(),
+    accounts: await db.accounts.toArray(),
   };
   const name = `groshi-backup-${todayISO()}.json`;
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
@@ -86,8 +88,13 @@ export async function readBackup(file: File): Promise<BackupFile> {
 /** Повністю замінює поточні дані даними з копії */
 export async function restoreBackup(data: BackupFile): Promise<void> {
   const tables = [db.categories, db.clients, db.transactions, db.pending, db.recurring, db.goals, db.templates, db.settings];
-  await db.transaction('rw', tables, async () => {
+  await db.transaction('rw', [...tables, db.accounts], async () => {
     for (const t of tables) await t.clear();
+    // Старі копії (до «Капіталу») не містять рахунків — тоді наявні рахунки не чіпаємо
+    if (data.accounts) {
+      await db.accounts.clear();
+      await db.accounts.bulkPut(data.accounts);
+    }
     await db.categories.bulkPut(data.categories);
     await db.clients.bulkPut(data.clients);
     await db.transactions.bulkPut(data.transactions);

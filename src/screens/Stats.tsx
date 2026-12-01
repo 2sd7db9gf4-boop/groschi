@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, getStartBalance, type Transaction, type TxType } from '../db';
+import { db, type Transaction, type TxType } from '../db';
+import { capitalTotal } from '../accounts';
 import { addDays, money, plural, todayISO } from '../format';
 import { useLookups } from '../hooks';
 import {
@@ -10,7 +11,7 @@ import {
 import Donut, { type Slice } from '../components/Donut';
 import BarChart from '../components/BarChart';
 import { IconLeft, IconRight } from '../components/Icons';
-import { Money } from '../components/Money';
+import { Money, useCurrency } from '../components/Money';
 
 const KINDS: { id: PeriodKind; label: string }[] = [
   { id: 'week', label: 'Тиждень' },
@@ -224,9 +225,10 @@ export default function Stats() {
 
 /** На скільки місяців вистачить грошей, якщо доходи раптом зупиняться */
 function Cushion({ all }: { all: Transaction[] }) {
-  const start = useLiveQuery(() => getStartBalance(), []) ?? 0;
-  const t = totals(all);
-  const balance = start + t.balance;
+  // Скільки грошей є зараз — беремо з вкладки «Капітал», а не з історії записів
+  const accounts = useLiveQuery(() => db.accounts.toArray(), []) ?? [];
+  const { rates } = useCurrency();
+  const { total: balance, missingRate } = capitalTotal(accounts, rates);
   const avg = monthlyAverage(all, 6);
   const avgExp = avg?.expense ?? 0;
   const months = avgExp > 0 ? balance / avgExp : null;
@@ -251,8 +253,8 @@ function Cushion({ all }: { all: Transaction[] }) {
             <div className="cushion-scale"><span>0</span><span>3 міс.</span><span>6 міс.</span></div>
             <div style={{ fontSize: 14, marginTop: 10 }}>{verdict}</div>
             <div className="faint" style={{ fontSize: 12, marginTop: 6, lineHeight: 1.5 }}>
-              Баланс <Money kop={balance} /> ÷ середні витрати {money(Math.round(avgExp))}/міс.
-              {start === 0 && ' Вкажіть «Початковий залишок» у Налаштуваннях, щоб цифра була точною.'}
+              Капітал <Money kop={balance} /> ÷ середні витрати {money(Math.round(avgExp))}/міс.
+              {missingRate && ' Валютні рахунки не враховано — немає курсу.'}
             </div>
           </>
         )}

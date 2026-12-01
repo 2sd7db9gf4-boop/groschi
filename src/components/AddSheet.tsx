@@ -4,6 +4,7 @@ import { db, getOrCreateClient, type Template, type Transaction, type TxType } f
 import { addDays, money, monthRange, parseISO, toKop, todayISO, uah as fmtUah } from '../format';
 import { useLookups } from '../hooks';
 import { formatForeign, rateStr, SYMBOL, useRates, type Currency } from '../rates';
+import { addTx, deleteTx, KIND_ICON, lastAccountId, rememberAccount, updateTx } from '../accounts';
 
 interface Props {
   /** Запис для редагування; якщо немає — створюємо новий */
@@ -74,6 +75,10 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
   const [tag, setTag] = useState(editing?.tag ?? '');
   const [showTag, setShowTag] = useState(Boolean(editing?.tag));
   const [hint, setHint] = useState('');
+  const accounts = useLiveQuery(() => db.accounts.orderBy('order').toArray(), []) ?? [];
+  const [accountId, setAccountId] = useState<number | undefined>(editing ? editing.accountId : lastAccountId());
+  // Якщо рахунок видалили — вважаємо, що його не вибрано
+  const account = accounts.find((a) => a.id === accountId);
 
   // Ім'я клієнта підвантажується асинхронно — підставимо, коли воно з'явиться
   useEffect(() => {
@@ -153,7 +158,7 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
       return;
     }
 
-    const data: Omit<Transaction, 'id' | 'createdAt'> = {
+    const data: Omit<Transaction, 'id' | 'createdAt' | 'accountDelta'> = {
       type,
       amount: toKop(uah),
       date,
@@ -165,15 +170,21 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
       origAmount: foreign ? value : undefined,
       origCurrency: foreign ? currency : undefined,
       rate: foreign ? rate! : undefined,
+      accountId: account?.id,
     };
+    try {
+      if (editing?.id) await updateTx(editing.id, data);
+      else await addTx({ ...data, createdAt: Date.now() });
+    } catch (e) {
+      return setHint((e as Error).message); // наприклад, немає курсу для валютного рахунку
+    }
+    rememberAccount(account?.id);
     if (editing?.id) {
-      await db.transactions.update(editing.id, data);
       onSaved('Зміни збережено' + (await budgetWarning(categoryId, date)), type);
     } else {
-      await db.transactions.add({ ...data, createdAt: Date.now() });
       if (asTemplate) {
         await db.templates.add({
-          type, amount: toKop(uah), categoryId, note: note.trim(),
+          type, amount: toKop(uah), categoryId, note: note.trim(), accountId: account?.id,
           clientName: type === 'income' ? clientName.trim() || undefined : undefined, createdAt: Date.now(),
         });
       }
@@ -184,15 +195,20 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
 
   /** Додати запис із шаблону одним натисканням */
   async function fromTemplate(t: Template) {
-    await db.transactions.add({
-      type: t.type,
-      amount: t.amount,
-      date: todayISO(),
-      categoryId: t.categoryId,
-      clientId: t.clientName ? await getOrCreateClient(t.clientName) : undefined,
-      note: t.note,
-      createdAt: Date.now(),
-    });
+    try {
+      await addTx({
+        type: t.type,
+        amount: t.amount,
+        date: todayISO(),
+        categoryId: t.categoryId,
+        clientId: t.clientName ? await getOrCreateClient(t.clientName) : undefined,
+        note: t.note,
+        accountId: t.accountId,
+        createdAt: Date.now(),
+      });
+    } catch (e) {
+      return setHint((e as Error).message);
+    }
     onSaved(`${t.note || 'Запис'} ${money(t.amount)} додано` + (await budgetWarning(t.categoryId, todayISO())), t.type);
     onClose();
   }
@@ -200,7 +216,7 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
   async function remove() {
     if (!editing?.id) return;
     if (!confirm('Видалити цей запис?')) return;
-    await db.transactions.delete(editing.id);
+    await deleteTx(editing.id);
     onSaved('Запис видалено', type);
     onClose();
   }
@@ -317,6 +333,16 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
                 </div>
               )}
             </>
+          )}
+
+          {!unpaid && accounts.length > 0 && (
+            <label className="field">
+              <span className="lbl">Рахунок</span>
+              <select value={account?.id ?? ''} onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : undefined)}>
+                <option value="">— не враховувати в капіталі</option>
+                {accounts.map((a) => <option key={a.id} value={a.id}>{KIND_ICON[a.kind]} {a.name}</option>)}
+              </select>
+            </label>
           )}
 
           <div className="field">
