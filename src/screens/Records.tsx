@@ -24,10 +24,14 @@ function periodRange(p: Period): [string, string] | null {
   return null;
 }
 
-export default function Records({ onOpen, initialPeriod = 'all' }: { onOpen: (t: Transaction) => void; initialPeriod?: Period }) {
+export default function Records({ onOpen, initialPeriod = 'all', initialType = 'all' }: {
+  onOpen: (t: Transaction) => void;
+  initialPeriod?: Period;
+  initialType?: TxType | 'all';
+}) {
   const { categories, catById, clientById } = useLookups();
   const [query, setQuery] = useState('');
-  const [type, setType] = useState<TxType | 'all'>('all');
+  const [type, setType] = useState<TxType | 'all'>(initialType);
   const [period, setPeriod] = useState<Period>(initialPeriod);
   const [catId, setCatId] = useState<number | null>(null);
   const [limit, setLimit] = useState(150);

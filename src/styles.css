@@ -509,3 +509,30 @@ input, select, textarea {
 .add-form .field .lbl { width: 66px; }
 .add-form .date-chips .chip { padding: 6px 10px; font-size: 13.5px; }
 .add-form .field input[type="date"] { min-width: 118px; flex: 1; }
+
+/* ================= Головна: підсумки та колонки ================= */
+.hero-lines { display: flex; flex-direction: column; gap: 6px; }
+.hero-lines div {
+  display: flex; justify-content: space-between; align-items: baseline;
+  background: rgba(255,255,255,0.1); border-radius: 12px; padding: 8px 12px; font-size: 15px;
+}
+.hero-lines span { color: rgba(255,255,255,0.75); }
+.hero-lines b { font-weight: 700; }
+
+.type-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 22px; }
+.type-col { padding: 12px 10px 6px; display: flex; flex-direction: column; min-width: 0; }
+.type-col-head { display: flex; flex-direction: column; gap: 2px; padding: 0 4px 8px; border-bottom: 1px solid var(--line); }
+.type-col-head span { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .5px; color: var(--text-3); }
+.type-col-head b { font-size: 17px; }
+.type-col-row {
+  display: flex; flex-direction: column; gap: 3px; width: 100%; text-align: left;
+  padding: 8px 4px; border-radius: 10px;
+}
+.type-col-row + .type-col-row { border-top: 1px solid var(--line); border-radius: 0; }
+.type-col-row:active { background: var(--card-2); }
+.tcr-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.tcr-ic { font-size: 14px; flex: none; }
+.tcr-name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tcr-bottom { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; font-size: 12.5px; }
+.tcr-bottom b { font-size: 13.5px; white-space: nowrap; }
+.type-col-more { margin-top: auto; padding: 10px 4px 6px; color: var(--accent-2); font-weight: 600; font-size: 14px; text-align: left; }

@@ -18,7 +18,8 @@ type Tab = 'home' | 'records' | 'stats' | 'settings';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('home');
-  const [recordsPeriod, setRecordsPeriod] = useState<'all' | 'month'>('all');
+  // З якими фільтрами відкрити «Записи» (наприклад, «Детальніше» з головної — лише доходи)
+  const [recordsFilter, setRecordsFilter] = useState<{ type: TxType | 'all'; n: number }>({ type: 'all', n: 0 });
   const [sheet, setSheet] = useState<{ editing?: Transaction; unpaid?: boolean } | null>(null);
   const [pendingOpen, setPendingOpen] = useState(false);
   const [plan, setPlan] = useState<PlanningKind | null>(null);
@@ -62,7 +63,7 @@ export default function App() {
   if (locked) return <LockScreen onUnlock={() => setLocked(false)} />;
 
   const openTab = (t: Tab) => {
-    if (t === 'records') setRecordsPeriod('all');
+    if (t === 'records') setRecordsFilter((f) => ({ type: 'all', n: f.n + 1 }));
     setTab(t);
   };
 
@@ -74,13 +75,15 @@ export default function App() {
         {tab === 'home' && (
           <Home
             onOpen={(t) => setSheet({ editing: t })}
-            onShowAll={() => { setRecordsPeriod('month'); setTab('records'); }}
+            onShowAll={(type) => { setRecordsFilter((f) => ({ type, n: f.n + 1 })); setTab('records'); }}
             onPending={() => setPendingOpen(true)}
             onPlan={setPlan}
             toast={toast}
           />
         )}
-        {tab === 'records' && <Records key={recordsPeriod} initialPeriod={recordsPeriod} onOpen={(t) => setSheet({ editing: t })} />}
+        {tab === 'records' && (
+          <Records key={recordsFilter.n} initialType={recordsFilter.type} onOpen={(t) => setSheet({ editing: t })} />
+        )}
         {tab === 'stats' && <Stats />}
         {tab === 'settings' && <Settings toast={toast} />}
       </main>
