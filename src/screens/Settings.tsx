@@ -7,6 +7,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, nextCategoryOrder, type Category, type Client, type TxType } from '../db';
 import { money, plural } from '../format';
 import { useLookups } from '../hooks';
+import { formatAccount } from '../accounts';
+import { syncRegularPending, ensureRegularExpectations } from '../future';
 import { exportBackup, lastBackupAt, readBackup, restoreBackup } from '../backup';
 import { getLockConfig, lockSupported } from '../lock';
 import ImportSheet from '../components/ImportSheet';
@@ -64,7 +66,9 @@ export default function Settings({ toast, onBack }: { toast: (m: string) => void
     s.sum += t.type === 'income' ? t.amount : 0;
     clientStats.set(t.clientId, s);
   });
-  const sortedClients = [...clients].sort((a, b) => (clientStats.get(b.id!)?.sum ?? 0) - (clientStats.get(a.id!)?.sum ?? 0));
+  // Постійні клієнти — першими, далі за сумою доходу
+  const sortedClients = [...clients].sort((a, b) =>
+    Number(!!b.regular) - Number(!!a.regular) || (clientStats.get(b.id!)?.sum ?? 0) - (clientStats.get(a.id!)?.sum ?? 0));
 
   const visible = categories.filter((c) => c.type === catType && !c.archived);
   const archived = categories.filter((c) => c.type === catType && c.archived);
@@ -115,7 +119,11 @@ export default function Settings({ toast, onBack }: { toast: (m: string) => void
         </>
       )}
 
-      <div className="section-title">Клієнти</div>
+      <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
+        <span>Клієнти</span>
+        <button className="link" style={{ fontSize: 13, padding: 0, textTransform: 'none', letterSpacing: 0 }}
+          onClick={() => setEditClient({ name: '', createdAt: Date.now(), regular: { amount: 0, currency: 'UAH' } })}>+ Постійний клієнт</button>
+      </div>
       {sortedClients.length === 0 ? (
         <div className="card faint" style={{ fontSize: 14, lineHeight: 1.5 }}>
           Клієнти з'являться тут автоматично, коли ви вкажете клієнта в доході.
@@ -126,10 +134,13 @@ export default function Settings({ toast, onBack }: { toast: (m: string) => void
             const s = clientStats.get(c.id!);
             return (
               <button key={c.id} className="row" onClick={() => setEditClient(c)}>
-                <span className="row-ic" style={{ background: 'var(--card-2)' }}>👤</span>
+                <span className="row-ic" style={{ background: 'var(--card-2)' }}>{c.regular ? '⭐' : '👤'}</span>
                 <span className="grow">
                   <div>{c.name}</div>
-                  <div className="faint" style={{ fontSize: 13 }}>{plural(s?.count ?? 0, 'запис', 'записи', 'записів')}</div>
+                  <div className="faint" style={{ fontSize: 13 }}>
+                    {c.regular && <span style={{ color: 'var(--accent-2)' }}>{formatAccount(c.regular.amount, c.regular.currency)}/міс{c.regular.day ? `, ${c.regular.day}-го` : ''} · </span>}
+                    {plural(s?.count ?? 0, 'запис', 'записи', 'записів')}
+                  </div>
                 </span>
                 <span className="num income" style={{ fontWeight: 600 }}>{money(s?.sum ?? 0)}</span>
               </button>
@@ -298,25 +309,57 @@ function CategoryEditor({ initial, onClose, toast }: { initial: Partial<Category
 // ---------------- Редактор клієнта ----------------
 
 function ClientEditor({ client, count, onClose, toast }: { client: Client; count: number; onClose: () => void; toast: (m: string) => void }) {
+  const { categories } = useLookups();
+  const isNew = !client.id;
   const [name, setName] = useState(client.name);
+  const [isRegular, setIsRegular] = useState(!!client.regular);
+  const [amount, setAmount] = useState(client.regular?.amount ? String(client.regular.amount / 100).replace('.', ',') : '');
+  const [currency, setCurrency] = useState<'UAH' | 'USD' | 'EUR'>(client.regular?.currency ?? 'UAH');
+  const [day, setDay] = useState(client.regular?.day ? String(client.regular.day) : '');
+  const incomeCats = categories.filter((c) => c.type === 'income' && !c.archived);
+  const [chosenCat, setCategoryId] = useState<number | undefined>(client.regular?.categoryId);
+  // Категорії завантажуються асинхронно — типову («Зарплата») визначаємо під час кожного показу
+  const categoryId = chosenCat ?? incomeCats.find((c) => c.name.toLowerCase() === 'зарплата')?.id ?? incomeCats[0]?.id;
+  const amountKop = (() => {
+    const v = Number(amount.replace(/\s|\u00a0/g, '').replace(',', '.'));
+    return amount.trim() && Number.isFinite(v) && v > 0 ? Math.round(v * 100) : null;
+  })();
+  const dayNum = day ? Math.min(31, Math.max(1, parseInt(day) || 1)) : undefined;
+  const canSave = !!name.trim() && (!isRegular || !!amountKop);
 
   async function save() {
     const n = name.trim();
-    if (!n) return;
+    if (!canSave) return;
+    const regular = isRegular
+      ? { amount: amountKop!, currency, day: dayNum, categoryId, generatedThrough: client.regular?.generatedThrough }
+      : undefined;
     const all = await db.clients.toArray();
     const twin = all.find((c) => c.id !== client.id && c.name.toLowerCase() === n.toLowerCase());
-    if (twin) {
+    let id = client.id;
+    if (twin && isNew) {
+      // Клієнт з таким ім'ям уже є — робимо його постійним
+      id = twin.id;
+      await db.clients.update(twin.id!, { regular: regular ? { ...regular, generatedThrough: twin.regular?.generatedThrough } : twin.regular });
+    } else if (twin) {
       // Такий клієнт уже є — пропонуємо об'єднати
       if (!confirm(`Клієнт «${twin.name}» вже існує. Об'єднати записи в одного клієнта?`)) return;
-      await db.transaction('rw', db.transactions, db.clients, async () => {
+      await db.transaction('rw', db.transactions, db.clients, db.pending, async () => {
         await db.transactions.where('clientId').equals(client.id!).modify({ clientId: twin.id });
+        await db.pending.where('clientId').equals(client.id!).modify({ clientId: twin.id });
         await db.clients.delete(client.id!);
       });
       toast('Клієнтів об\'єднано');
+      onClose();
+      return;
+    } else if (isNew) {
+      id = await db.clients.add({ name: n, createdAt: Date.now(), regular });
     } else {
-      await db.clients.update(client.id!, { name: n });
-      toast('Збережено');
+      await db.clients.update(client.id!, { name: n, regular });
     }
+    const saved = await db.clients.get(id!);
+    if (saved) await syncRegularPending(saved); // оновити/прибрати майбутні очікування за новими умовами
+    await ensureRegularExpectations();
+    toast(isRegular ? 'Постійного клієнта збережено' : 'Збережено');
     onClose();
   }
 
@@ -325,8 +368,10 @@ function ClientEditor({ client, count, onClose, toast }: { client: Client; count
       ? `Видалити клієнта? ${count} записів залишаться, але без клієнта.`
       : 'Видалити клієнта?';
     if (!confirm(msg)) return;
-    await db.transaction('rw', db.transactions, db.clients, async () => {
+    await db.transaction('rw', db.transactions, db.clients, db.pending, async () => {
       await db.transactions.where('clientId').equals(client.id!).modify((t) => { delete t.clientId; });
+      // Майбутні автоматичні очікування цього клієнта більше не потрібні
+      await db.pending.where('clientId').equals(client.id!).filter((p) => !!p.auto && p.amount === p.total).delete();
       await db.clients.delete(client.id!);
     });
     toast('Клієнта видалено');
@@ -334,13 +379,51 @@ function ClientEditor({ client, count, onClose, toast }: { client: Client; count
   }
 
   return (
-    <Sheet title="Клієнт" onClose={onClose}>
+    <Sheet title={isNew ? 'Постійний клієнт' : 'Клієнт'} onClose={onClose}>
       <label className="field">
-        <span className="lbl">Ім'я</span>
-        <input value={name} onChange={(e) => setName(e.target.value)} />
+        <span className="lbl">Назва</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Напр. Віп рент" autoFocus={isNew} />
       </label>
-      <button className="btn primary" style={{ marginTop: 16 }} onClick={save}>Зберегти</button>
-      <button className="btn danger" onClick={remove}>Видалити</button>
+
+      <button className={`toggle-chip ${isRegular ? 'on' : ''}`} style={{ marginTop: 12 }} onClick={() => setIsRegular(!isRegular)}>
+        ⭐ {isRegular ? 'Постійний клієнт — фіксована сума щомісяця' : 'Зробити постійним клієнтом'}
+      </button>
+
+      {isRegular && (
+        <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="field" style={{ margin: 0 }}>
+            <span className="lbl">Сума</span>
+            <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Напр. 15000" />
+            <div className="cur-switch" style={{ flex: 'none' }}>
+              {(['UAH', 'USD', 'EUR'] as const).map((c) => (
+                <button key={c} className={currency === c ? 'on' : ''} onClick={() => setCurrency(c)}>{c === 'UAH' ? '₴' : c === 'USD' ? '$' : '€'}</button>
+              ))}
+            </div>
+          </div>
+          <label className="field" style={{ margin: 0 }}>
+            <span className="lbl">Періодичність</span>
+            <span className="muted">щомісяця</span>
+          </label>
+          <label className="field" style={{ margin: 0 }}>
+            <span className="lbl">День виплати</span>
+            <input type="number" inputMode="numeric" min={1} max={31} value={day} onChange={(e) => setDay(e.target.value)} placeholder="необов'язково" />
+          </label>
+          <label className="field" style={{ margin: 0 }}>
+            <span className="lbl">Категорія</span>
+            <select value={categoryId} onChange={(e) => setCategoryId(Number(e.target.value))}>
+              {incomeCats.map((c) => <option key={c.id} value={c.id}>{c.icon} {c.name}</option>)}
+            </select>
+          </label>
+          <div className="faint" style={{ fontSize: 12, lineHeight: 1.5, margin: '0 4px' }}>
+            Додаток сам додасть очікуване надходження на поточний і наступний місяць
+            {dayNum ? ` (на ${dayNum}-те число)` : ' (без дня виплати — на останній день місяця)'}.
+            Під час додавання доходу від цього клієнта сума підставиться автоматично.
+          </div>
+        </div>
+      )}
+
+      <button className="btn primary" style={{ marginTop: 16, opacity: canSave ? 1 : 0.5 }} onClick={save}>Зберегти</button>
+      {!isNew && <button className="btn danger" onClick={remove}>Видалити клієнта</button>}
     </Sheet>
   );
 }

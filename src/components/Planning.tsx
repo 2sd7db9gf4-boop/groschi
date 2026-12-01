@@ -177,10 +177,16 @@ function RecurringEditor({ initial, onClose, toast }: { initial: Partial<Recurri
 
   return (
     <Sheet title={initial.id ? 'Регулярний платіж' : 'Новий регулярний платіж'} onClose={onClose} full>
-      <div className="seg" style={{ marginBottom: 12 }}>
-        <button className={type === 'expense' ? 'on' : ''} onClick={() => { setType('expense'); setCategoryId(undefined); }}>Витрата</button>
-        <button className={type === 'income' ? 'on' : ''} onClick={() => { setType('income'); setCategoryId(undefined); }}>Дохід</button>
-      </div>
+      {type === 'income' ? (
+        <div className="seg" style={{ marginBottom: 12 }}>
+          <button onClick={() => { setType('expense'); setCategoryId(undefined); }}>Витрата</button>
+          <button className="on">Дохід</button>
+        </div>
+      ) : (
+        <div className="faint" style={{ fontSize: 12, margin: '0 4px 10px', lineHeight: 1.4 }}>
+          Для регулярних доходів (зарплата, постійна оплата) — «Постійні клієнти» в Налаштування → Клієнти.
+        </div>
+      )}
       <label className="field"><span className="lbl">Назва</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Напр. Adobe, iCloud, оренда" />
       </label>

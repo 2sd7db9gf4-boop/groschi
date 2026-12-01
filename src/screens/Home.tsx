@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Transaction, type TxType } from '../db';
 import { capitalTotal } from '../accounts';
-import { money, monthName, monthRange, plural, shortDate, todayISO } from '../format';
+import { monthKeyLoc, monthKeyName, summarize } from '../future';
+import { money, monthName, monthRange, plural, shortDate } from '../format';
 import { sortTx } from '../components/TxList';
 import { useLookups } from '../hooks';
 import { IconLeft, IconRight, IconSettings } from '../components/Icons';
@@ -46,8 +47,8 @@ export default function Home({ onOpen, onShowAll, onPending, onPlan, onCapital, 
   const sorted = sortTx(monthTx ?? []);
 
   const pendingList = useLiveQuery(() => db.pending.toArray(), []) ?? [];
-  const pendingSum = pendingList.reduce((s, p) => s + p.amount, 0);
-  const overdue = pendingList.filter((p) => p.dueDate && p.dueDate < todayISO()).length;
+  const hasRegular = useLiveQuery(() => db.clients.filter((c) => !!c.regular).count(), []) ?? 0;
+  const future = summarize(pendingList);
 
   return (
     <>
@@ -78,18 +79,23 @@ export default function Home({ onOpen, onShowAll, onPending, onPlan, onCapital, 
         <strong className="num">{money(capital.total)} <span className="faint">›</span></strong>
       </button>
 
-      {pendingList.length > 0 && (
-        <button className="card pending-card" onClick={onPending}>
-          <span style={{ fontSize: 24 }}>⏳</span>
-          <span className="grow" style={{ flex: 1 }}>
-            <div>Очікую оплати</div>
-            <div className="faint" style={{ fontSize: 13 }}>
-              {plural(pendingList.length, 'оплата', 'оплати', 'оплат')}
-              {overdue > 0 && <span style={{ color: '#fbbf24' }}> · {overdue} прострочено</span>}
-            </div>
-          </span>
-          <strong className="num" style={{ color: '#fbbf24' }}>{money(pendingSum)}</strong>
-          <span className="faint">›</span>
+      {(pendingList.length > 0 || hasRegular > 0) && (
+        <button className="card future-card" onClick={onPending}>
+          <div className="fc-head">
+            <span>📅 Майбутні надходження</span>
+            <span className="faint">›</span>
+          </div>
+          <div className="fc-row">
+            <span>Ще очікую в {monthKeyLoc(future.cur)}</span>
+            <b className="num">{money(future.thisMonth)}</b>
+          </div>
+          {future.overdue > 0 && (
+            <div className="fc-warn">⚠️ {plural(future.overdue, 'прострочене', 'прострочені', 'прострочених')}</div>
+          )}
+          <div className="fc-row">
+            <span>Прогноз на {monthKeyName(future.next).toLowerCase()}</span>
+            <b className="num income">{money(future.nextMonth)}</b>
+          </div>
         </button>
       )}
 

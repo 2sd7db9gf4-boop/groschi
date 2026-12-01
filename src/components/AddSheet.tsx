@@ -5,6 +5,7 @@ import { addDays, money, monthRange, parseISO, toKop, todayISO, uah as fmtUah } 
 import { useLookups } from '../hooks';
 import { formatForeign, rateStr, SYMBOL, useRates, type Currency } from '../rates';
 import { addTx, deleteTx, KIND_ICON, lastAccountId, rememberAccount, updateTx } from '../accounts';
+import { settleByIncome } from '../future';
 
 interface Props {
   /** Запис для редагування; якщо немає — створюємо новий */
@@ -105,6 +106,7 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
     recent.forEach((t) => t.clientId && !lastUsed.has(t.clientId) && lastUsed.set(t.clientId, t.createdAt));
     const q = clientName.trim().toLowerCase();
     return clients
+      .filter((c) => !c.regular) // постійні показуємо окремо, першими
       .filter((c) => (q ? c.name.toLowerCase().includes(q) && c.name.toLowerCase() !== q : true))
       .sort((a, b) => (lastUsed.get(b.id!) ?? b.createdAt / 1e6) - (lastUsed.get(a.id!) ?? a.createdAt / 1e6))
       .slice(0, 6);
@@ -116,6 +118,21 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
     const q = tag.trim().toLowerCase();
     return [...set].filter((t) => (q ? t.toLowerCase().includes(q) && t.toLowerCase() !== q : true)).slice(0, 5);
   }, [recent, tag]);
+
+  // Постійний клієнт: вибір підставляє фіксовану суму, валюту й категорію (суму можна змінити)
+  const [autoFilled, setAutoFilled] = useState('');
+  function pickClient(name: string) {
+    setClientName(name);
+    const c = clients.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
+    if (c?.regular && (amount === '' || amount === autoFilled)) {
+      const v = amountToInput(c.regular.amount / 100);
+      setAmount(v);
+      setAutoFilled(v);
+      setCurrency(c.regular.currency);
+      if (c.regular.categoryId) setCategoryId(c.regular.categoryId);
+    }
+  }
+  const regularClients = clients.filter((c) => c.regular);
 
   const value = parseAmount(amount);
 
@@ -153,7 +170,7 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
         note: [note.trim(), foreign ? `${formatForeign(value, currency)} за курсом ${rateStr(rate!)}` : ''].filter(Boolean).join(' · '),
         createdAt: Date.now(),
       });
-      onSaved(`Додано в очікувані: ${money(toKop(uah))}`, type);
+      onSaved(`Додано в майбутні надходження: ${money(toKop(uah))}`, type);
       onClose();
       return;
     }
@@ -188,7 +205,9 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
           clientName: type === 'income' ? clientName.trim() || undefined : undefined, createdAt: Date.now(),
         });
       }
-      onSaved(`${type === 'income' ? 'Дохід' : 'Витрату'} ${money(toKop(uah))} додано` + (await budgetWarning(categoryId, date)), type);
+      // Дохід від клієнта внесено вручну — закриваємо його очікування за цей місяць (щоб не було дубля в прогнозі)
+      const settled = type === 'income' && clientId ? await settleByIncome(clientId, date, toKop(uah)) : '';
+      onSaved(`${type === 'income' ? 'Дохід' : 'Витрату'} ${money(toKop(uah))} додано` + settled + (await budgetWarning(categoryId, date)), type);
     }
     onClose();
   }
@@ -320,15 +339,21 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
                 <span className="lbl">Клієнт</span>
                 <input
                   value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
+                  onChange={(e) => pickClient(e.target.value)}
                   placeholder="Напр. Кар Двіж"
                   autoCapitalize="words"
                 />
               </label>
-              {clientSuggestions.length > 0 && (
+              {(regularClients.length > 0 || clientSuggestions.length > 0) && (
                 <div className="suggest">
+                  {regularClients.map((c) => (
+                    <button key={c.id} className={`regular-chip ${clientName.trim().toLowerCase() === c.name.toLowerCase() ? 'on' : ''}`}
+                      onPointerDown={keepFocus} onClick={() => pickClient(c.name)}>
+                      ⭐ {c.name}
+                    </button>
+                  ))}
                   {clientSuggestions.map((c) => (
-                    <button key={c.id} onPointerDown={keepFocus} onClick={() => setClientName(c.name)}>{c.name}</button>
+                    <button key={c.id} onPointerDown={keepFocus} onClick={() => pickClient(c.name)}>{c.name}</button>
                   ))}
                 </div>
               )}

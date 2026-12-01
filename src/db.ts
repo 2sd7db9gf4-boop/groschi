@@ -77,6 +77,21 @@ export interface Client {
   id?: number;
   name: string;
   createdAt: number;
+  /** Якщо заповнено — це постійний клієнт (фіксована сума щомісяця) */
+  regular?: RegularPlan;
+}
+
+/** Умови постійного клієнта */
+export interface RegularPlan {
+  /** Фіксована сума в копійках/центах валюти */
+  amount: number;
+  currency: 'UAH' | 'USD' | 'EUR';
+  /** День виплати (1–31), необов'язково. Без нього очікувана дата — останній день місяця */
+  day?: number;
+  /** Категорія доходу для записів від цього клієнта */
+  categoryId?: number;
+  /** До якого місяця (YYYY-MM) вже створено очікувані надходження */
+  generatedThrough?: string;
 }
 
 export interface Transaction {
@@ -118,6 +133,10 @@ export interface Pending {
   /** До якої дати обіцяли заплатити */
   dueDate?: string;
   note: string;
+  /** Для очікувань від постійного клієнта: за який місяць (YYYY-MM) */
+  periodKey?: string;
+  /** true — створено автоматично з постійного клієнта */
+  auto?: boolean;
   createdAt: number;
 }
 
@@ -189,6 +208,20 @@ class FinanceDB extends Dexie {
         if ((await tx.table('accounts').count()) === 0) {
           await tx.table('accounts').add({ name: 'Основний', kind: 'other', currency: 'UAH', balance: 1940000, order: 0, createdAt: Date.now() });
         }
+      });
+    // Версія 5: постійні клієнти. Додаємо «Віп рент» — 15 000 ₴ щомісяця (категорія «Зарплата»)
+    this.version(5)
+      .stores({ pending: '++id, clientId, dueDate, createdAt' })
+      .upgrade(async (tx) => {
+        const cats = tx.table('categories');
+        const salary = await cats.filter((c) => c.type === 'income' && String(c.name).toLowerCase() === 'зарплата').first();
+        const lastOrder = (await cats.orderBy('order').last())?.order ?? 0;
+        const salaryId = salary?.id ?? (await cats.add({ type: 'income', name: 'Зарплата', icon: '💰', color: '#10b981', order: lastOrder + 1 }));
+        const clients = tx.table('clients');
+        const regular = { amount: 1500000, currency: 'UAH', categoryId: salaryId };
+        const existing = await clients.filter((c) => String(c.name).trim().toLowerCase() === 'віп рент').first();
+        if (existing) await clients.update(existing.id, { regular });
+        else await clients.add({ name: 'Віп рент', createdAt: Date.now(), regular });
       });
     this.on('populate', (tx) => {
       tx.table('categories').bulkAdd(DEFAULT_CATEGORIES);

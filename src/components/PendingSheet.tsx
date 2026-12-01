@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Pending } from '../db';
-import { evaluate } from '../calc';
 import { addDays, money, parseISO, plural, shortDate, toKop, todayISO, uah } from '../format';
 import { useLookups } from '../hooks';
+import { KIND_ICON, lastAccountId, rememberAccount } from '../accounts';
+import { dueOf, monthKeyLoc, monthKeyName, nextMonthKey, receivePending, summarize } from '../future';
+import { monthlyAverage } from '../stats';
 import { Money } from './Money';
+import Sheet from './Sheet';
 
 interface Props {
   onClose: () => void;
@@ -12,113 +15,116 @@ interface Props {
   toast: (m: string) => void;
 }
 
-/** Список «Очікую оплати»: хто ще винен і скільки */
+const parseUah = (s: string): number | null => {
+  const v = Number(s.replace(/\s| /g, '').replace(',', '.'));
+  return s.trim() !== '' && Number.isFinite(v) && v > 0 ? toKop(v) : null;
+};
+
+/** «Майбутні надходження»: прострочені, цей місяць, прогноз на наступний, пізніше */
 export default function PendingSheet({ onClose, onAdd, toast }: Props) {
   const { catById, clientById } = useLookups();
   const items = useLiveQuery(() => db.pending.toArray(), []) ?? [];
-  const [open, setOpen] = useState<{ id: number; mode: 'partial' | 'edit' } | null>(null);
-
-  useEffect(() => {
-    document.body.style.overflow = 'hidden';
-    return () => { document.body.style.overflow = ''; };
-  }, []);
+  const all = useLiveQuery(() => db.transactions.toArray(), []) ?? [];
+  const [open, setOpen] = useState<{ id: number; mode: 'receive' | 'edit' } | null>(null);
 
   const today = todayISO();
-  const sorted = [...items].sort((a, b) => {
-    const da = a.dueDate ?? '9999', dbb = b.dueDate ?? '9999';
-    return da < dbb ? -1 : da > dbb ? 1 : a.date < b.date ? -1 : 1;
-  });
-  const total = items.reduce((s, p) => s + p.amount, 0);
+  const { thisMonth, nextMonth, overdue, cur, next } = summarize(items);
+  const avg = monthlyAverage(all, 6);
 
-  /** Записує отримані гроші як дохід (сьогоднішньою датою) і зменшує борг */
-  async function receive(p: Pending, kop: number) {
-    await db.transaction('rw', db.transactions, db.pending, async () => {
-      await db.transactions.add({
-        type: 'income',
-        amount: kop,
-        date: today,
-        categoryId: p.categoryId,
-        clientId: p.clientId,
-        note: [p.note, kop < p.amount ? 'часткова оплата' : ''].filter(Boolean).join(' · '),
-        createdAt: Date.now(),
-      });
-      if (kop >= p.amount) await db.pending.delete(p.id!);
-      else await db.pending.update(p.id!, { amount: p.amount - kop });
-    });
-    toast(kop >= p.amount ? `Отримано ${money(kop)} — записано в доходи` : `Частково: ${money(kop)}, лишилось ${money(p.amount - kop)}`);
-    setOpen(null);
+  const sorted = [...items].sort((a, b) => (dueOf(a) < dueOf(b) ? -1 : dueOf(a) > dueOf(b) ? 1 : a.createdAt - b.createdAt));
+  const groups: { key: string; title: string; items: Pending[]; warn?: boolean }[] = [];
+  const push = (key: string, title: string, p: Pending, warn?: boolean) => {
+    let g = groups.find((x) => x.key === key);
+    if (!g) { g = { key, title, items: [], warn }; groups.push(g); }
+    g.items.push(p);
+  };
+  for (const p of sorted) {
+    const k = dueOf(p).slice(0, 7);
+    if (dueOf(p) < today) push('overdue', '⚠️ Прострочені', p, true);
+    else if (k === cur) push(cur, monthKeyName(cur), p);
+    else if (k === next) push(next, `${monthKeyName(next)} — прогноз`, p);
+    else push('later', 'Пізніше', p);
   }
+  const order = ['overdue', cur, next, 'later'];
+  groups.sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
 
   async function remove(p: Pending) {
-    if (!confirm('Видалити цю очікувану оплату? (Наприклад, якщо клієнт так і не заплатив.)')) return;
+    const msg = p.auto
+      ? 'Видалити це очікування? (Наприклад, цього місяця виплати не буде.) Постійний клієнт залишиться.'
+      : 'Видалити це очікуване надходження?';
+    if (!confirm(msg)) return;
     await db.pending.delete(p.id!);
     toast('Видалено');
   }
 
   return (
-    <>
-      <div className="overlay" onClick={onClose} />
-      <div className="sheet sheet-full">
-        <div className="sheet-grip" />
-        <div className="sheet-head">
-          <button className="link" onClick={onClose}>Закрити</button>
-          <div className="title">Очікую оплати</div>
-          <button className="link" onClick={onAdd}>+ Додати</button>
+    <Sheet title="Майбутні надходження" onClose={onClose} full right={<button className="link" onClick={onAdd}>+ Додати</button>}>
+      <div className="future-summary">
+        <div className="card">
+          <div className="faint">Ще очікую в {monthKeyLoc(cur)}</div>
+          <div className="num fs-big"><Money kop={thisMonth} /></div>
+          {overdue > 0 && <div className="fs-warn">⚠️ {plural(overdue, 'прострочене', 'прострочені', 'прострочених')}</div>}
         </div>
-        <div className="sheet-scroll" style={{ paddingBottom: 24 }}>
-          <div className="card stat-summary">
-            <div className="faint" style={{ fontSize: 14 }}>Вам винні</div>
-            <div className="stat-big num" style={{ color: '#fbbf24' }}><Money kop={total} /></div>
-            <div className="faint" style={{ fontSize: 13 }}>{plural(items.length, 'оплата', 'оплати', 'оплат')}</div>
-          </div>
+        <div className="card">
+          <div className="faint">Прогноз на {monthKeyName(next).toLowerCase()}</div>
+          <div className="num fs-big"><Money kop={nextMonth} /></div>
+        </div>
+      </div>
+      {avg && (
+        <div className="faint" style={{ fontSize: 12, margin: '8px 4px 0' }}>
+          Для порівняння: середній дохід за {avg.months} міс. — {money(Math.round(avg.income))}
+        </div>
+      )}
 
-          {sorted.length === 0 ? (
-            <div className="empty">
-              <div className="big">✅</div>
-              Усі розрахувалися!<br />
-              Щоб додати: «+» → Дохід → «Ще не оплачено?»
+      {groups.length === 0 ? (
+        <div className="empty">
+          <div className="big">✅</div>
+          Очікуваних надходжень немає.<br />
+          Додайте постійного клієнта (Налаштування → Клієнти) або натисніть «+ Додати».
+        </div>
+      ) : (
+        groups.map((g) => (
+          <div key={g.key}>
+            <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between', color: g.warn ? '#fbbf24' : undefined }}>
+              <span>{g.title}</span>
+              <span className="num">{money(g.items.reduce((s, p) => s + p.amount, 0))}</span>
             </div>
-          ) : (
-            <div className="list" style={{ marginTop: 16 }}>
-              {sorted.map((p) => {
+            <div className="list">
+              {g.items.map((p) => {
                 const cat = catById.get(p.categoryId);
-                const client = p.clientId ? clientById.get(p.clientId)?.name : undefined;
-                const overdueDays = p.dueDate && p.dueDate < today
-                  ? Math.round((parseISO(today).getTime() - parseISO(p.dueDate).getTime()) / 86400000)
-                  : 0;
+                const client = p.clientId ? clientById.get(p.clientId) : undefined;
+                const due = dueOf(p);
+                const overdueDays = due < today ? Math.round((parseISO(today).getTime() - parseISO(due).getTime()) / 86400000) : 0;
                 const mode = open && open.id === p.id ? open.mode : null;
-                const isOpen = mode !== null;
                 return (
                   <div key={p.id} className="pend-item">
                     <div className="pend-top">
                       <strong style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {cat?.icon} {client || p.note || cat?.name}
+                        {cat?.icon} {client?.name || p.note || cat?.name}
+                        {p.auto && <span className="regular-badge">⭐ постійний</span>}
                       </strong>
                       <span className="num" style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{money(p.amount)}</span>
                     </div>
                     <div className={`pend-sub ${overdueDays ? 'overdue' : ''}`}>
-                      Робота {shortDate(p.date)}
-                      {p.dueDate && (overdueDays
-                        ? ` · ⚠️ прострочено на ${plural(overdueDays, 'день', 'дні', 'днів')}`
-                        : ` · заплатять до ${shortDate(p.dueDate)}`)}
-                      {p.total > p.amount && ` · сплачено ${money(p.total - p.amount)} з ${money(p.total)}`}
+                      {overdueDays
+                        ? `⚠️ мали отримати ${shortDate(due)} · прострочено на ${plural(overdueDays, 'день', 'дні', 'днів')}`
+                        : `очікую ${shortDate(due)}`}
+                      {p.total > p.amount && ` · отримано ${money(p.total - p.amount)} з ${money(p.total)}`}
                     </div>
                     {client && p.note && <div className="pend-sub">{p.note}</div>}
                     {p.total > p.amount && (
                       <div className="pend-progress"><i style={{ width: `${((p.total - p.amount) / p.total) * 100}%` }} /></div>
                     )}
 
-                    {mode === 'partial' && (
-                      <PartialForm max={p.amount} onCancel={() => setOpen(null)} onSubmit={(kop) => receive(p, kop)} />
+                    {mode === 'receive' && (
+                      <ReceiveForm p={p} onCancel={() => setOpen(null)} onDone={(m) => { setOpen(null); toast(m); }} />
                     )}
                     {mode === 'edit' && (
                       <EditForm p={p} onDone={() => { setOpen(null); toast('Збережено'); }} onCancel={() => setOpen(null)} />
                     )}
-
-                    {!isOpen && (
+                    {!mode && (
                       <div className="pend-actions">
-                        <button className="primary" onClick={() => receive(p, p.amount)}>✓ Отримано</button>
-                        <button onClick={() => setOpen({ id: p.id!, mode: 'partial' })}>Частково</button>
+                        <button className="primary" onClick={() => setOpen({ id: p.id!, mode: 'receive' })}>✓ Отримано</button>
                         <button style={{ flex: 'none', width: 44 }} onClick={() => setOpen({ id: p.id!, mode: 'edit' })} aria-label="Змінити">✎</button>
                         <button style={{ flex: 'none', width: 44, color: 'var(--danger)' }} onClick={() => remove(p)} aria-label="Видалити">✕</button>
                       </div>
@@ -127,28 +133,60 @@ export default function PendingSheet({ onClose, onAdd, toast }: Props) {
                 );
               })}
             </div>
-          )}
-        </div>
+          </div>
+        ))
+      )}
+      <div className="faint" style={{ fontSize: 12, margin: '14px 4px 0', lineHeight: 1.5 }}>
+        Постійні клієнти самі додають очікування на поточний місяць і на {monthKeyName(nextMonthKey(cur)).toLowerCase()}.
+        Якщо дохід від клієнта внесено вручну, його очікування за цей місяць закривається автоматично.
       </div>
-    </>
+    </Sheet>
   );
 }
 
-function PartialForm({ max, onSubmit, onCancel }: { max: number; onSubmit: (kop: number) => void; onCancel: () => void }) {
-  const [v, setV] = useState('');
-  const value = evaluate(v);
-  const kop = value !== null ? toKop(value) : 0;
-  const ok = kop > 0 && kop <= max;
+/** Підтвердження «Отримано»: суму, дату й рахунок можна виправити. Менша сума — часткова оплата. */
+function ReceiveForm({ p, onCancel, onDone }: { p: Pending; onCancel: () => void; onDone: (m: string) => void }) {
+  const accounts = useLiveQuery(() => db.accounts.orderBy('order').toArray(), []) ?? [];
+  const [amount, setAmount] = useState(String(p.amount / 100).replace('.', ','));
+  const [date, setDate] = useState(todayISO());
+  const [accountId, setAccountId] = useState<number | undefined>(lastAccountId());
+  const [error, setError] = useState('');
+  const kop = parseUah(amount);
+  const account = accounts.find((a) => a.id === accountId);
+
+  async function submit() {
+    if (!kop) return setError('Вкажіть суму');
+    if (kop > p.amount) return setError(`Більше, ніж очікувалось (${uah(p.amount)}). Змініть очікування (✎), якщо сума інша.`);
+    try {
+      await receivePending(p, { amount: kop, date, accountId: account?.id });
+    } catch (e) {
+      return setError((e as Error).message);
+    }
+    rememberAccount(account?.id);
+    onDone(kop >= p.amount ? `Отримано ${money(kop)} — записано в доходи` : `Частково: ${money(kop)}, лишилось ${money(p.amount - kop)}`);
+  }
+
   return (
-    <div style={{ marginTop: 10 }}>
-      <label className="field">
-        <span className="lbl">Отримано</span>
-        <input inputMode="decimal" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={`до ${uah(max)}`} />
+    <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <label className="field" style={{ margin: 0 }}><span className="lbl">Сума</span>
+        <input inputMode="decimal" value={amount} onChange={(e) => { setAmount(e.target.value); setError(''); }} />
+        <span className="faint">₴</span>
       </label>
-      {kop > max && <div className="pin-msg err">Більше, ніж винні ({uah(max)})</div>}
-      <div className="pend-actions">
+      <label className="field" style={{ margin: 0 }}><span className="lbl">Дата</span>
+        <input type="date" value={date} max={addDays(todayISO(), 1)} onChange={(e) => e.target.value && setDate(e.target.value)} />
+      </label>
+      {accounts.length > 0 && (
+        <label className="field" style={{ margin: 0 }}><span className="lbl">Рахунок</span>
+          <select value={account?.id ?? ''} onChange={(e) => setAccountId(e.target.value ? Number(e.target.value) : undefined)}>
+            <option value="">— не враховувати в капіталі</option>
+            {accounts.map((a) => <option key={a.id} value={a.id}>{KIND_ICON[a.kind]} {a.name}</option>)}
+          </select>
+        </label>
+      )}
+      {error && <div className="pin-msg err" style={{ textAlign: 'left' }}>{error}</div>}
+      <div className="pend-actions" style={{ marginTop: 0 }}>
         <button onClick={onCancel}>Скасувати</button>
-        <button className="primary" style={{ opacity: ok ? 1 : 0.5 }} disabled={!ok} onClick={() => onSubmit(kop)}>Записати</button>
+        <button className="primary" onClick={submit}>Записати дохід</button>
       </div>
     </div>
   );
@@ -156,31 +194,31 @@ function PartialForm({ max, onSubmit, onCancel }: { max: number; onSubmit: (kop:
 
 function EditForm({ p, onDone, onCancel }: { p: Pending; onDone: () => void; onCancel: () => void }) {
   const [amount, setAmount] = useState(String(p.amount / 100).replace('.', ','));
-  const [due, setDue] = useState(p.dueDate ?? '');
+  const [due, setDue] = useState(dueOf(p));
   const [note, setNote] = useState(p.note);
-  const value = evaluate(amount);
+  const kop = parseUah(amount);
 
   async function save() {
-    if (value === null || value <= 0) return;
-    const kop = toKop(value);
-    // Якщо змінили залишок — повну суму коригуємо так, щоб уже сплачене не змінилось
+    if (!kop) return;
+    // Якщо змінили залишок — повну суму коригуємо так, щоб уже отримане не змінилось
     const paid = p.total - p.amount;
-    await db.pending.update(p.id!, { amount: kop, total: kop + paid, dueDate: due || undefined, note: note.trim() });
+    await db.pending.update(p.id!, { amount: kop, total: kop + paid, dueDate: due || undefined, date: due || p.date, note: note.trim() });
     onDone();
   }
 
   return (
-    <div style={{ marginTop: 10 }}>
-      <label className="field"><span className="lbl">Винні</span>
+    <div style={{ marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <label className="field" style={{ margin: 0 }}><span className="lbl">Сума</span>
         <input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <span className="faint">₴</span>
       </label>
-      <label className="field"><span className="lbl">До дати</span>
-        <input type="date" value={due} min={addDays(p.date, 0)} onChange={(e) => setDue(e.target.value)} />
+      <label className="field" style={{ margin: 0 }}><span className="lbl">Очікую</span>
+        <input type="date" value={due} onChange={(e) => setDue(e.target.value)} />
       </label>
-      <label className="field"><span className="lbl">Коментар</span>
+      <label className="field" style={{ margin: 0 }}><span className="lbl">Коментар</span>
         <input value={note} onChange={(e) => setNote(e.target.value)} />
       </label>
-      <div className="pend-actions">
+      <div className="pend-actions" style={{ marginTop: 0 }}>
         <button onClick={onCancel}>Скасувати</button>
         <button className="primary" onClick={save}>Зберегти</button>
       </div>

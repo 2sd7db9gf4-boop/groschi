@@ -12,6 +12,7 @@ import PendingSheet from './components/PendingSheet';
 import { CurrencyProvider } from './components/Money';
 import PlanningSheets, { type PlanningKind } from './components/Planning';
 import { processRecurring } from './recurring';
+import { ensureRegularExpectations } from './future';
 import { plural } from './format';
 import { getLockConfig, lockSupported } from './lock';
 
@@ -27,7 +28,10 @@ export default function App() {
 
   // Регулярні платежі з автозаписом: перевіряємо при запуску й коли додаток знову відкрили
   useEffect(() => {
-    const run = () => processRecurring().then((n) => n > 0 && toast(`Автоматично записано: ${plural(n, 'регулярний платіж', 'регулярні платежі', 'регулярних платежів')}`)).catch(() => {});
+    const run = () => {
+      processRecurring().then((n) => n > 0 && toast(`Автоматично записано: ${plural(n, 'регулярний платіж', 'регулярні платежі', 'регулярних платежів')}`)).catch(() => {});
+      ensureRegularExpectations().catch(() => {}); // очікування від постійних клієнтів на цей і наступний місяць
+    };
     run();
     const onVis = () => { if (!document.hidden) run(); };
     document.addEventListener('visibilitychange', onVis);
