@@ -216,7 +216,7 @@ export default function Settings({ toast, onBack }: { toast: (m: string) => void
       <div className="faint" style={{ fontSize: 11, margin: '18px 4px 0', opacity: 0.7 }}>
         Екран {viewportInfo().screenH} · вікно {viewportInfo().innerH}/{viewportInfo().clientH} · шар {viewportInfo().fixedH} ·
         зазор {viewportInfo().gap} · верх {viewportInfo().safeTop} · низ {viewportInfo().safeBottom}
-        {viewportInfo().standalone ? ' · додаток' : ' · браузер'}
+        {viewportInfo().standalone ? ' · режим: окремий додаток' : ' · режим: у Safari'}
       </div>
 
       {plan && <PlanningSheets kind={plan} onClose={() => setPlan(null)} toast={toast} />}

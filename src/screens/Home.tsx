@@ -8,6 +8,7 @@ import { sortTx } from '../components/TxList';
 import { useLookups } from '../hooks';
 import { IconLeft, IconRight, IconSettings } from '../components/Icons';
 import { CurrencySwitch, Money, useCurrency } from '../components/Money';
+import InstallHint from '../components/InstallHint';
 import { Budgets, Goals, Reminders } from '../components/HomePlan';
 import type { PlanningKind } from '../components/Planning';
 
@@ -59,6 +60,8 @@ export default function Home({ onOpen, onShowAll, onPending, onPlan, onCapital, 
           <button className="gear-btn" onClick={onSettings} aria-label="Налаштування"><IconSettings /></button>
         </div>
       </div>
+
+      <InstallHint />
 
       <div className="hero">
         <div className="month-switch">
