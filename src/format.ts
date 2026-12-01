@@ -3,14 +3,39 @@
 const nf0 = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 });
 const nf2 = new Intl.NumberFormat('uk-UA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** 123456 копійок → «1 234,56 ₴»; цілі суми без копійок → «1 234 ₴» */
-export function money(kop: number, opts: { sign?: boolean } = {}): string {
+/** 123456 копійок → «1 234,56 ₴»; цілі суми без копійок → «1 234 ₴». Завжди в гривнях. */
+export function uah(kop: number, opts: { sign?: boolean } = {}): string {
   const abs = Math.abs(kop);
-  const uah = abs / 100;
-  const body = abs % 100 === 0 ? nf0.format(uah) : nf2.format(uah);
+  const v = abs / 100;
+  const body = abs % 100 === 0 ? nf0.format(v) : nf2.format(v);
   let prefix = kop < 0 ? '−' : '';
   if (opts.sign && kop > 0) prefix = '+';
   return `${prefix}${body} ₴`;
+}
+
+// ---------- Валюта показу (₴ / $ / €) ----------
+// Усі суми зберігаються в гривнях; для показу їх можна перерахувати в $ або €.
+// Значення встановлює CurrencyProvider (components/Money.tsx) перед кожним рендером.
+
+export type DisplayCur = 'UAH' | 'USD' | 'EUR';
+const DISPLAY_SYMBOL: Record<DisplayCur, string> = { UAH: '₴', USD: '$', EUR: '€' };
+let display: { cur: DisplayCur; rate: number } = { cur: 'UAH', rate: 1 };
+
+export function setDisplay(cur: DisplayCur, rate: number | null) {
+  display = cur !== 'UAH' && rate ? { cur, rate } : { cur: 'UAH', rate: 1 };
+}
+
+/** Копійки → число у валюті показу */
+export const toDisplayUnits = (kop: number) => kop / 100 / display.rate;
+
+/** Сума у валюті показу: «1 234 ₴» або «$27,5» / «$1 234» */
+export function money(kop: number, opts: { sign?: boolean } = {}): string {
+  if (display.cur === 'UAH') return uah(kop, opts);
+  const v = Math.abs(toDisplayUnits(kop));
+  const body = v >= 100 ? nf0.format(Math.round(v)) : nf2.format(Math.round(v * 100) / 100).replace(/,00$/, '');
+  let prefix = kop < 0 ? '−' : '';
+  if (opts.sign && kop > 0) prefix = '+';
+  return `${prefix}${DISPLAY_SYMBOL[display.cur]}${body}`;
 }
 
 export const toKop = (uah: number) => Math.round(uah * 100);

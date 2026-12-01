@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { db, getOrCreateClient } from '../db';
-import { money } from '../format';
+import { uah } from '../format';
 import { useLookups } from '../hooks';
 import { monthKeyLabel, parseNotes, type ParseResult, type ParsedRow } from '../importNotes';
 
@@ -123,13 +123,13 @@ export default function ImportSheet({ onClose, toast }: { onClose: () => void; t
                   <div key={s.k}>
                     <div className="section-title" style={{ display: 'flex', justifyContent: 'space-between' }}>
                       <span>{monthKeyLabel(s.monthKey)} · {s.type === 'income' ? 'доходи' : 'витрати'}</span>
-                      <span className="num">{money(sum)}</span>
+                      <span className="num">{uah(sum)}</span>
                     </div>
                     {s.summary && (
                       <div className={`import-check ${mismatch ? 'warn' : 'ok'}`}>
                         {mismatch
-                          ? `⚠️ У нотатках записано ${money(s.summary.amount)}, а сума записів — ${money(sum)} (різниця ${money(sum - s.summary.amount, { sign: true })})`
-                          : `✓ Збігається з підсумком у нотатках: ${money(s.summary.amount)}`}
+                          ? `⚠️ У нотатках записано ${uah(s.summary.amount)}, а сума записів — ${uah(sum)} (різниця ${uah(sum - s.summary.amount, { sign: true })})`
+                          : `✓ Збігається з підсумком у нотатках: ${uah(s.summary.amount)}`}
                       </div>
                     )}
                     <div className="list">
@@ -141,7 +141,7 @@ export default function ImportSheet({ onClose, toast }: { onClose: () => void; t
                             <div className="grow">
                               <div className="import-top">
                                 <input className="import-name" value={r.name} onChange={(e) => update(r.key, { name: e.target.value })} />
-                                <span className={`num ${r.type === 'income' ? 'income' : ''}`} style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{money(r.amount)}</span>
+                                <span className={`num ${r.type === 'income' ? 'income' : ''}`} style={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{uah(r.amount)}</span>
                               </div>
                               <div className="import-meta">
                                 <select value={r.categoryId} onChange={(e) => update(r.key, { categoryId: Number(e.target.value) })}>

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getOrCreateClient, type Template, type Transaction, type TxType } from '../db';
 import { evaluate, hasOperation } from '../calc';
-import { addDays, fromKop, money, monthRange, parseISO, toKop, todayISO } from '../format';
+import { addDays, fromKop, money, monthRange, parseISO, toKop, todayISO, uah as fmtUah } from '../format';
 import { useLookups } from '../hooks';
 import { formatForeign, rateStr, SYMBOL, useRates, type Currency } from '../rates';
 
@@ -269,11 +269,11 @@ export default function AddSheet({ editing, defaultType, presetUnpaid, onClose, 
             </div>
             <div className="amount-result num">
               {currency === 'UAH'
-                ? expr && hasOperation(expr) && value !== null ? `= ${money(toKop(value))}` : ''
+                ? expr && hasOperation(expr) && value !== null ? `= ${fmtUah(toKop(value))}` : ''
                 : rate === null
                   ? 'Немає курсу — потрібен інтернет'
                   : value !== null && uah !== null
-                    ? `${hasOperation(expr) ? `= ${formatForeign(value, currency)} ` : ''}= ${money(toKop(uah))} · курс ${rateStr(rate)}`
+                    ? `${hasOperation(expr) ? `= ${formatForeign(value, currency)} ` : ''}= ${fmtUah(toKop(uah))} · курс ${rateStr(rate)}`
                     : `курс ${rateStr(rate)}`}
             </div>
             <div className="cur-chips">

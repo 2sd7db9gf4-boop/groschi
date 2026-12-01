@@ -21,7 +21,9 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-html, body, #root { height: 100%; }
+/* Сторінка сама не гортається: гортається лише .scroller усередині каркаса.
+   Так нижня панель не «стрибає» на iPhone при зміні висоти вмісту. */
+html, body, #root { height: 100%; overflow: hidden; }
 
 body {
   margin: 0;
@@ -44,11 +46,19 @@ input, select, textarea {
 .num { font-variant-numeric: tabular-nums; }
 
 /* ================= Каркас ================= */
+.shell {
+  position: fixed; inset: 0;
+  display: flex; flex-direction: column;
+}
+.scroller {
+  flex: 1; min-height: 0;
+  overflow-y: auto; -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+}
 .app {
   max-width: 520px;
   margin: 0 auto;
-  min-height: 100%;
-  padding: calc(var(--safe-top) + 12px) 16px calc(var(--safe-bottom) + 96px);
+  padding: calc(var(--safe-top) + 12px) 16px 28px;
 }
 
 .screen-title { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; margin: 8px 0 16px; }
@@ -70,9 +80,8 @@ input, select, textarea {
 
 /* ================= Нижня навігація ================= */
 .tabbar {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20;
-  background: rgba(10, 16, 32, 0.88);
-  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  position: relative; flex: none; z-index: 20;
+  background: #0c1326;
   border-top: 1px solid var(--line);
   padding-bottom: var(--safe-bottom);
 }
@@ -335,6 +344,12 @@ input, select, textarea {
 .pin-msg.err { color: var(--danger); }
 
 .switch-row .state { font-size: 14px; color: var(--text-3); }
+.faceid-btn {
+  display: flex; align-items: center; gap: 10px; justify-content: center;
+  width: 260px; height: 52px; border-radius: 14px; margin-top: 18px;
+  background: var(--accent); color: #fff; font-weight: 700; font-size: 16px;
+}
+.faceid-btn:disabled { opacity: 0.6; }
 
 /* ================= Валюти ================= */
 .money-tap { cursor: pointer; border-radius: 6px; transition: background .15s; }
@@ -438,3 +453,14 @@ input, select, textarea {
   padding: 10px 18px; border-radius: 18px; font-size: 14px; width: max-content; max-width: 90vw; text-align: center;
   animation: fade .2s ease;
 }
+
+/* ================= Перемикач валюти показу ================= */
+.home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.home-head .screen-title { margin-bottom: 16px; }
+.cur-switch-wrap.compact { display: flex; flex-direction: column; align-items: flex-end; margin-top: -8px; }
+.cur-switch { display: inline-flex; background: var(--card); border-radius: 10px; padding: 3px; gap: 2px; }
+.cur-switch button { min-width: 36px; padding: 5px 10px; border-radius: 8px; color: var(--text-2); font-weight: 700; font-size: 15px; }
+.cur-switch button.on { background: var(--accent); color: #fff; }
+.cur-warning { font-size: 12px; color: #fbbf24; margin-top: 6px; line-height: 1.4; max-width: 240px; text-align: right; }
+.cur-switch-wrap:not(.compact) .cur-warning { text-align: left; max-width: none; }
+.cur-warning .link { font-size: 12px; padding: 0; }

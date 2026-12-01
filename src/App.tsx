@@ -43,7 +43,9 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToastMsg(''), 2200);
   };
 
-  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
+  // Гортається лише область вмісту (див. .scroller у styles.css) — при зміні вкладки повертаємось угору
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [tab]);
 
   // Блокування: при запуску, і якщо додаток був згорнутий довше хвилини
   const [locked, setLocked] = useState(() => !!getLockConfig() && lockSupported());
@@ -66,6 +68,8 @@ export default function App() {
 
   return (
     <CurrencyProvider>
+      <div className="shell">
+      <div className="scroller" ref={scrollRef}>
       <main className="app">
         {tab === 'home' && (
           <Home
@@ -80,6 +84,7 @@ export default function App() {
         {tab === 'stats' && <Stats />}
         {tab === 'settings' && <Settings toast={toast} />}
       </main>
+      </div>
 
       <nav className="tabbar">
         <div className="tabbar-inner">
@@ -90,6 +95,7 @@ export default function App() {
           <button className={`tab ${tab === 'settings' ? 'active' : ''}`} onClick={() => openTab('settings')}><IconSettings />Налаштув.</button>
         </div>
       </nav>
+      </div>
 
       {plan && <PlanningSheets kind={plan} onClose={() => setPlan(null)} toast={toast} />}
 

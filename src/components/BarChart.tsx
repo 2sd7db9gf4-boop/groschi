@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { money } from '../format';
+import { money, toDisplayUnits } from '../format';
 import { compact, type Bucket } from '../stats';
 
 // Кольори перевірені на розрізнюваність (у т.ч. для дальтонізму) на темно-синьому фоні
@@ -16,7 +16,9 @@ const VW = 340; // ширина viewBox
 export default function BarChart({ data }: { data: Bucket[] }) {
   const [active, setActive] = useState<number | null>(null);
   const max = Math.max(1, ...data.map((d) => Math.max(d.income, d.expense)));
-  const nice = niceMax(max);
+  // «Красивий» верх осі рахуємо у валюті показу (₴/$/€), щоб підписи були круглими
+  const unit = toDisplayUnits(1);
+  const nice = niceMax(max * unit) / unit;
   const plotW = VW - PAD_L;
   const slot = plotW / data.length;
   const barW = Math.max(1.5, Math.min(14, (slot - 4) / 2));

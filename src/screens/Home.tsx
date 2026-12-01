@@ -4,7 +4,7 @@ import { db, getStartBalance, type Transaction } from '../db';
 import { money, monthName, monthRange, plural, todayISO } from '../format';
 import TxList, { sortTx } from '../components/TxList';
 import { IconLeft, IconRight } from '../components/Icons';
-import { Money } from '../components/Money';
+import { CurrencySwitch, Money } from '../components/Money';
 import { Budgets, Goals, Reminders } from '../components/HomePlan';
 import type { PlanningKind } from '../components/Planning';
 
@@ -45,7 +45,10 @@ export default function Home({ onOpen, onShowAll, onPending, onPlan, toast }: Pr
 
   return (
     <>
-      <h1 className="screen-title">Гроші</h1>
+      <div className="home-head">
+        <h1 className="screen-title">Гроші</h1>
+        <CurrencySwitch compact />
+      </div>
 
       <div className="hero">
         <div className="month-switch">

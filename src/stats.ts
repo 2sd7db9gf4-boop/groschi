@@ -1,5 +1,5 @@
 import type { Transaction } from './db';
-import { addDays, isoDate, monthName, parseISO } from './format';
+import { addDays, isoDate, monthName, parseISO, toDisplayUnits } from './format';
 
 // ================= Періоди =================
 
@@ -167,8 +167,8 @@ export function monthlyAverage(list: Transaction[], months: number, today = new 
 
 /** Компактна сума для осей: 12 500 → «12,5к» */
 export function compact(kop: number): string {
-  const uah = kop / 100;
-  if (Math.abs(uah) >= 1_000_000) return `${+(uah / 1_000_000).toFixed(1)}м`.replace('.', ',');
-  if (Math.abs(uah) >= 1000) return `${+(uah / 1000).toFixed(1)}к`.replace('.', ',');
-  return String(Math.round(uah));
+  const v = toDisplayUnits(kop); // у валюті показу
+  if (Math.abs(v) >= 1_000_000) return `${+(v / 1_000_000).toFixed(1)}м`.replace('.', ',');
+  if (Math.abs(v) >= 1000) return `${+(v / 1000).toFixed(1)}к`.replace('.', ',');
+  return String(Math.round(v));
 }

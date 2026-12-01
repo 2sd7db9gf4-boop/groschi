@@ -45,6 +45,22 @@ export async function checkPin(pin: string): Promise<boolean> {
   return !!cfg && cfg.pinHash === (await hashPin(pin));
 }
 
+/**
+ * Пояснення помилки Face ID зрозумілою мовою.
+ * ВАЖЛИВО: Safari дозволяє Face ID лише як пряму відповідь на натискання —
+ * тому registerBiometric/verifyBiometric треба викликати одразу в обробнику кліку, без await перед ними.
+ */
+export function biometricErrorText(e: unknown): string {
+  const name = (e as Error)?.name;
+  if (name === 'NotAllowedError')
+    return "Face ID скасовано або заблоковано системою. Перевірте, що на iPhone увімкнено «Паролі» в iCloud (Параметри → ваше ім'я → iCloud → Паролі) і що для iPhone налаштовано Face ID.";
+  if (name === 'InvalidStateError') return 'Ключ Face ID для цього додатка вже існує. Спробуйте ще раз.';
+  if (name === 'SecurityError') return "Face ID працює лише через захищене з'єднання (https) — відкрийте встановлений додаток.";
+  if (name === 'NotSupportedError') return 'Цей браузер не підтримує Face ID для сайтів.';
+  if (name === 'AbortError') return 'Запит Face ID перервано. Спробуйте ще раз.';
+  return `Не вдалося використати Face ID (${name || 'невідома помилка'}).`;
+}
+
 /** Створює ключ Face ID. iPhone покаже системне вікно підтвердження. */
 export async function registerBiometric(): Promise<string> {
   const cred = (await navigator.credentials.create({
@@ -61,20 +77,20 @@ export async function registerBiometric(): Promise<string> {
   return toB64(new Uint8Array(cred.rawId));
 }
 
-/** Перевірка Face ID. true — підтверджено. */
-export async function verifyBiometric(credentialId: string): Promise<boolean> {
+/** Перевірка Face ID. ok: true — підтверджено; інакше — текст помилки. */
+export async function verifyBiometric(credentialId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const res = await navigator.credentials.get({
       publicKey: {
         challenge: crypto.getRandomValues(new Uint8Array(32)),
-        allowCredentials: [{ type: 'public-key', id: fromB64(credentialId) }],
+        allowCredentials: [{ type: 'public-key', id: fromB64(credentialId), transports: ['internal'] }],
         userVerification: 'required',
         timeout: 60000,
       },
     });
-    return !!res;
-  } catch {
-    return false;
+    return res ? { ok: true } : { ok: false, error: 'Face ID не підтверджено.' };
+  } catch (e) {
+    return { ok: false, error: biometricErrorText(e) };
   }
 }
 

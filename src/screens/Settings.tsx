@@ -11,6 +11,7 @@ import { exportBackup, lastBackupAt, readBackup, restoreBackup } from '../backup
 import { getLockConfig, lockSupported } from '../lock';
 import ImportSheet from '../components/ImportSheet';
 import SecuritySheet from '../components/SecuritySheet';
+import { CurrencySwitch } from '../components/Money';
 
 const EMOJIS = [
   '🍔', '🛒', '☕', '🍕', '🚕', '🚌', '⛽', '🚗', '📷', '🎥', '💻', '🎧', '📱', '💡', '🏠', '🧾',
@@ -71,6 +72,14 @@ export default function Settings({ toast }: { toast: (m: string) => void }) {
   return (
     <>
       <h1 className="screen-title">Налаштування</h1>
+
+      <div className="section-title" style={{ marginTop: 0 }}>Валюта показу</div>
+      <div className="card">
+        <CurrencySwitch />
+        <div className="faint" style={{ fontSize: 12, marginTop: 8, lineHeight: 1.4 }}>
+          Усі суми в додатку буде перераховано за курсом. Записи зберігаються в гривнях — нічого не змінюється.
+        </div>
+      </div>
 
       <div className="section-title">Категорії</div>
       <div className="seg" style={{ marginBottom: 10 }}>

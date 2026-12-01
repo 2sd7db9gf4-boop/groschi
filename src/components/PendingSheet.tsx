@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Pending } from '../db';
 import { evaluate } from '../calc';
-import { addDays, money, parseISO, plural, shortDate, toKop, todayISO } from '../format';
+import { addDays, money, parseISO, plural, shortDate, toKop, todayISO, uah } from '../format';
 import { useLookups } from '../hooks';
 import { Money } from './Money';
 
@@ -143,9 +143,9 @@ function PartialForm({ max, onSubmit, onCancel }: { max: number; onSubmit: (kop:
     <div style={{ marginTop: 10 }}>
       <label className="field">
         <span className="lbl">Отримано</span>
-        <input inputMode="decimal" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={`до ${money(max)}`} />
+        <input inputMode="decimal" autoFocus value={v} onChange={(e) => setV(e.target.value)} placeholder={`до ${uah(max)}`} />
       </label>
-      {kop > max && <div className="pin-msg err">Більше, ніж винні ({money(max)})</div>}
+      {kop > max && <div className="pin-msg err">Більше, ніж винні ({uah(max)})</div>}
       <div className="pend-actions">
         <button onClick={onCancel}>Скасувати</button>
         <button className="primary" style={{ opacity: ok ? 1 : 0.5 }} disabled={!ok} onClick={() => onSubmit(kop)}>Записати</button>
