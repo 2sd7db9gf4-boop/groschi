@@ -32,7 +32,9 @@
 
 /* Сторінка сама не гортається: гортається лише .scroller усередині каркаса.
    Так нижня панель не «стрибає» на iPhone при зміні висоти вмісту. */
-html, body, #root { height: 100%; overflow: hidden; }
+/* ВАЖЛИВО для iPhone (режим «на початковому екрані»): гортається вся сторінка, а не блок усередині.
+   Якщо сторінка не гортається, iOS резервує внизу «прозору» смугу (під панель браузера) і нічого в ній
+   не показує — нижня панель піднімається або ховається за цю смугу. Тому .app завжди трохи вища за екран. */
 /* Колір під самим низом екрана (зона смужки «додому») — як у нижньої панелі, щоб не було «смуги» */
 html { background: #0c1326; }
 
@@ -57,20 +59,14 @@ input, select, textarea {
 .num { font-variant-numeric: tabular-nums; }
 
 /* ================= Каркас ================= */
-.shell {
-  position: fixed; top: 0; left: 0; right: 0;
-  bottom: calc(var(--bottom-gap) - var(--bar-offset));
-  display: flex; flex-direction: column;
-}
-.scroller {
-  flex: 1; min-height: 0;
-  overflow-y: auto; -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain;
-}
+.shell, .scroller { display: block; }
 .app {
   max-width: 520px;
   margin: 0 auto;
-  padding: calc(var(--safe-top) + 12px) 16px 28px;
+  /* знизу — місце під фіксовану панель, щоб останні записи не ховалися за нею */
+  padding: calc(var(--safe-top) + 12px) 16px calc(var(--bar-bottom) + 96px);
+  /* завжди трохи довша за екран — щоб сторінка горталась навіть на короткій головній */
+  min-height: calc(100vh + 2px);
 }
 
 .screen-title { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; margin: 8px 0 16px; }
@@ -92,7 +88,8 @@ input, select, textarea {
 
 /* ================= Нижня навігація ================= */
 .tabbar {
-  position: relative; flex: none; z-index: 20;
+  position: fixed; left: 0; right: 0; z-index: 20;
+  bottom: calc(var(--bottom-gap) - var(--bar-offset));
   background: #0c1326;
   border-top: 1px solid var(--line);
   padding-bottom: var(--bar-bottom);

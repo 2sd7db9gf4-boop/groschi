@@ -49,9 +49,9 @@ export default function App() {
     toastTimer.current = window.setTimeout(() => setToastMsg(''), 2200);
   };
 
-  // Гортається лише область вмісту (див. .scroller у styles.css) — при зміні вкладки повертаємось угору
+  // Гортається вся сторінка (див. коментар у styles.css) — при зміні вкладки повертаємось угору
   const scrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => { scrollRef.current?.scrollTo(0, 0); }, [tab]);
+  useEffect(() => { window.scrollTo(0, 0); }, [tab]);
 
   // Блокування: при запуску, і якщо додаток був згорнутий довше хвилини
   const [locked, setLocked] = useState(() => !!getLockConfig() && lockSupported());
