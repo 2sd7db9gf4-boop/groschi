@@ -28,10 +28,9 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
-/* Сторінка сама не гортається (весь вміст — у фіксованому каркасі, гортається лише .scroller).
-   overflow: hidden на html/body НЕ ставимо: на iPhone у режимі додатка він обрізав низ екрана.
+/* Сторінка сама не гортається: гортається лише .scroller усередині каркаса.
    Так нижня панель не «стрибає» на iPhone при зміні висоти вмісту. */
-html, body, #root { height: 100%; }
+html, body, #root { height: 100%; overflow: hidden; }
 /* Колір під самим низом екрана (зона смужки «додому») — як у нижньої панелі, щоб не було «смуги» */
 html { background: #0c1326; }
 
