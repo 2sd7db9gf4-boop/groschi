@@ -74,6 +74,8 @@ export default function App() {
 
   return (
     <CurrencyProvider>
+      {() => (
+      <>
       <div className="shell">
       <div className="scroller" ref={scrollRef}>
       <main className="app">
@@ -130,6 +132,8 @@ export default function App() {
       )}
 
       {toastMsg && <div className="toast">{toastMsg}</div>}
+          </>
+      )}
     </CurrencyProvider>
   );
 }

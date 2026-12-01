@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { money, setDisplay, uah, type DisplayCur } from '../format';
 import { cachedRates, convertFromUah, formatForeign, rateStr, refreshRates, type Rates } from '../rates';
 
@@ -73,7 +73,11 @@ export function CurrencySwitch({ compact }: { compact?: boolean }) {
   );
 }
 
-export function CurrencyProvider({ children }: { children: ReactNode }) {
+/**
+ * children — функція: провайдер викликає її при кожній зміні валюти, тож усі екрани
+ * перемальовуються з новими сумами, але НЕ перезапускаються (вибраний місяць, період тощо зберігаються).
+ */
+export function CurrencyProvider({ children }: { children: () => ReactNode }) {
   const [rates, setRates] = useState<Rates | null>(cachedRates);
   const [chosen, setChosenState] = useState<DisplayCur>(() => (localStorage.getItem(DISPLAY_KEY) as DisplayCur) || 'UAH');
   const [loading, setLoading] = useState(false);
@@ -117,8 +121,7 @@ export function CurrencyProvider({ children }: { children: ReactNode }) {
 
   return (
     <Ctx.Provider value={value}>
-      {/* key: при зміні валюти перемальовуємо всі екрани з новими сумами */}
-      <Fragment key={shown}>{children}</Fragment>
+      {children()}
       {pop && (
         <>
           <div className="pop-overlay" onClick={() => setPop(null)} />
