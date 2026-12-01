@@ -18,8 +18,9 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* Зазор унизу, який iOS інколи «відрізає» від вікна (див. src/viewport.ts) */
   --bottom-gap: 0px;
-  /* Відступ під смужку «додому»: трохи менший за системний, щоб панель стояла нижче */
-  --bar-bottom: max(calc(var(--safe-bottom) - 12px), 6px);
+  /* Відступ під смужку «додому»: значки й підписи панелі не заходять у зону системного жесту,
+     де iPhone перехоплює дотики; до краю екрана тягнеться лише фон панелі */
+  --bar-bottom: max(var(--safe-bottom), 8px);
   color-scheme: dark;
 }
 
@@ -28,6 +29,8 @@
 /* Сторінка сама не гортається: гортається лише .scroller усередині каркаса.
    Так нижня панель не «стрибає» на iPhone при зміні висоти вмісту. */
 html, body, #root { height: 100%; overflow: hidden; }
+/* Колір під самим низом екрана (зона смужки «додому») — як у нижньої панелі, щоб не було «смуги» */
+html { background: #0c1326; }
 
 body {
   margin: 0;
@@ -95,6 +98,8 @@ input, select, textarea {
   display: grid; grid-template-columns: repeat(5, 1fr); align-items: center;
 }
 .tab {
+  /* Кнопка займає всю висоту панелі — натискання спрацьовує по всій площі, а не лише по значку */
+  align-self: stretch; justify-content: center;
   display: flex; flex-direction: column; align-items: center; gap: 3px;
   font-size: 11px; color: var(--text-3);
 }
