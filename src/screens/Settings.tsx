@@ -14,7 +14,7 @@ import { getLockConfig, lockSupported } from '../lock';
 import ImportSheet from '../components/ImportSheet';
 import SecuritySheet from '../components/SecuritySheet';
 import { CurrencySwitch } from '../components/Money';
-import { viewportInfo } from '../viewport';
+import { BAR_OFFSET_STEP, getBarOffset, setBarOffset, viewportInfo } from '../viewport';
 
 const EMOJIS = [
   '🍔', '🛒', '☕', '🍕', '🚕', '🚌', '⛽', '🚗', '📷', '🎥', '💻', '🎧', '📱', '💡', '🏠', '🧾',
@@ -165,6 +165,9 @@ export default function Settings({ toast, onBack }: { toast: (m: string) => void
           </button>
         ))}
       </div>
+
+      <div className="section-title">Нижня панель</div>
+      <BarAdjust />
 
       <div className="section-title">Безпека</div>
       <div className="list">
@@ -434,3 +437,22 @@ function ClientEditor({ client, count, onClose, toast }: { client: Client; count
   );
 }
 
+
+/** Ручне підлаштування положення нижньої панелі (iPhone у режимі «на початковому екрані» поводиться по-різному) */
+function BarAdjust() {
+  const [offset, setOffset] = useState(getBarOffset());
+  const change = (v: number | null) => { setBarOffset(v); setOffset(getBarOffset()); };
+  return (
+    <div className="card">
+      <div className="bar-adjust">
+        <button onClick={() => change(offset - BAR_OFFSET_STEP)}>▲ Вище</button>
+        <span className="val num">{offset === 0 ? 'стандартно' : `${offset > 0 ? 'нижче' : 'вище'} на ${Math.abs(offset)}`}</span>
+        <button onClick={() => change(offset + BAR_OFFSET_STEP)}>▼ Нижче</button>
+      </div>
+      <div className="faint" style={{ fontSize: 12, marginTop: 8, lineHeight: 1.5 }}>
+        Натискайте й дивіться на панель унизу — вона рухається одразу. Якщо підписи під значками почали ховатися — поверніть на крок вище.{' '}
+        <button className="link" style={{ fontSize: 12, padding: 0 }} onClick={() => change(null)}>Скинути</button>
+      </div>
+    </div>
+  );
+}

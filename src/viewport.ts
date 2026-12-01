@@ -61,6 +61,28 @@ function measure() {
     safeBottom: Math.round(parseFloat(cs.paddingBottom) || 0),
   };
   document.documentElement.style.setProperty('--bottom-gap', `${gap}px`);
+  applyBarOffset();
+}
+
+// ---------- Ручне підлаштування: «Вище / Нижче» в Налаштуваннях ----------
+// Додатне значення — панель нижче (на стільки pt). Якщо не налаштовано:
+// при піднятті (iPhone «на початковому екрані») опускаємо на 24 pt — це ще вище межі, де iOS обрізає низ.
+const OFFSET_KEY = 'groshi-bar-offset';
+export const DEFAULT_BAR_OFFSET = 24;
+export const BAR_OFFSET_STEP = 4;
+
+export function getBarOffset(): number {
+  const v = localStorage.getItem(OFFSET_KEY);
+  if (v !== null && v !== '') return Number(v) || 0;
+  return info.gap > 0 ? DEFAULT_BAR_OFFSET : 0;
+}
+export function setBarOffset(v: number | null) {
+  if (v === null) localStorage.removeItem(OFFSET_KEY);
+  else localStorage.setItem(OFFSET_KEY, String(Math.max(-60, Math.min(80, v))));
+  applyBarOffset();
+}
+function applyBarOffset() {
+  document.documentElement.style.setProperty('--bar-offset', `${getBarOffset()}px`);
 }
 
 export function initViewportFix() {
