@@ -29,10 +29,21 @@ export interface ViewportInfo {
   gap: number;
   safeTop: number;
   safeBottom: number;
+  /** Видима область за visualViewport */
+  vvH: number;
+  vvTop: number;
+  /** Висота «тіла» сторінки (body) */
+  bodyH: number;
+  /** Мілісекунди від запуску, коли зроблено вимір */
+  at: number;
 }
 
-let info: ViewportInfo = { standalone: false, screenH: 0, innerH: 0, clientH: 0, fixedH: 0, gap: 0, safeTop: 0, safeBottom: 0 };
+let info: ViewportInfo = { standalone: false, screenH: 0, innerH: 0, clientH: 0, fixedH: 0, gap: 0, safeTop: 0, safeBottom: 0, vvH: 0, vvTop: 0, bodyH: 0, at: 0 };
+/** Перший вимір — у момент запуску (до можливого «стрибка») */
+let firstInfo: ViewportInfo | null = null;
 export const viewportInfo = () => info;
+export const viewportFirst = () => firstInfo;
+const startedAt = performance.now();
 
 let probe: HTMLDivElement | null = null;
 let safeProbe: HTMLDivElement | null = null;
@@ -62,7 +73,12 @@ function measure() {
     innerH, clientH, fixedH, gap,
     safeTop: Math.round(parseFloat(cs.paddingTop) || 0),
     safeBottom: Math.round(parseFloat(cs.paddingBottom) || 0),
+    vvH: Math.round(window.visualViewport?.height ?? 0),
+    vvTop: Math.round(window.visualViewport?.offsetTop ?? 0),
+    bodyH: Math.round(document.body.getBoundingClientRect().height),
+    at: Math.round(performance.now() - startedAt),
   };
+  if (!firstInfo) firstInfo = info;
   document.documentElement.style.setProperty('--bottom-gap', '0px');
   applyBarOffset();
 }
@@ -91,6 +107,7 @@ function applyBarOffset() {
 export function initViewportFix() {
   measure();
   window.addEventListener('resize', measure);
+  window.visualViewport?.addEventListener('resize', measure);
   window.addEventListener('orientationchange', () => setTimeout(measure, 300));
   // iOS інколи уточнює розміри вже після першого показу
   setTimeout(measure, 300);

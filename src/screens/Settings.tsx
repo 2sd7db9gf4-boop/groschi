@@ -14,7 +14,7 @@ import { getLockConfig, lockSupported } from '../lock';
 import ImportSheet from '../components/ImportSheet';
 import SecuritySheet from '../components/SecuritySheet';
 import { CurrencySwitch } from '../components/Money';
-import { BAR_OFFSET_STEP, getBarOffset, setBarOffset, viewportInfo } from '../viewport';
+import { BAR_OFFSET_STEP, getBarOffset, setBarOffset, viewportFirst, viewportInfo, type ViewportInfo } from '../viewport';
 
 const EMOJIS = [
   '🍔', '🛒', '☕', '🍕', '🚕', '🚌', '⛽', '🚗', '📷', '🎥', '💻', '🎧', '📱', '💡', '🏠', '🧾',
@@ -213,10 +213,12 @@ export default function Settings({ toast, onBack }: { toast: (m: string) => void
         🔒 Усі записи ({all.length}) зберігаються тільки на цьому пристрої й нікуди не надсилаються.
         Резервну копію збережіть у «Файли» (iCloud Drive) або надішліть собі в Telegram.
       </div>
-      <div className="faint" style={{ fontSize: 11, margin: '18px 4px 0', opacity: 0.7 }}>
-        Екран {viewportInfo().screenH} · вікно {viewportInfo().innerH}/{viewportInfo().clientH} · шар {viewportInfo().fixedH} ·
-        зазор {viewportInfo().gap} · верх {viewportInfo().safeTop} · низ {viewportInfo().safeBottom}
-        {viewportInfo().standalone ? ' · режим: окремий додаток' : ' · режим: у Safari'}
+      <div className="card faint diag-box">
+        <div style={{ fontWeight: 600, marginBottom: 4 }}>Діагностика екрана</div>
+        <DiagLine label="запуск" v={viewportFirst()} />
+        <DiagLine label="зараз" v={viewportInfo()} />
+        екран {viewportInfo().screenH} · верх {viewportInfo().safeTop} · низ {viewportInfo().safeBottom} ·
+        {viewportInfo().standalone ? ' додаток' : ' Safari'} · iOS {(navigator.userAgent.match(/OS (\d+[_\d]*)/)?.[1] ?? '?').replace(/_/g, '.')}
       </div>
 
       {plan && <PlanningSheets kind={plan} onClose={() => setPlan(null)} toast={toast} />}
@@ -453,6 +455,16 @@ function BarAdjust() {
         Натискайте й дивіться на панель унизу — вона рухається одразу. Якщо підписи під значками почали ховатися — поверніть на крок вище.{' '}
         <button className="link" style={{ fontSize: 12, padding: 0 }} onClick={() => change(null)}>Скинути</button>
       </div>
+    </div>
+  );
+}
+
+/** Рядок діагностики розмірів екрана (для пошуку причини «стрибка» нижньої панелі на iPhone) */
+function DiagLine({ label, v }: { label: string; v: ViewportInfo | null }) {
+  if (!v) return null;
+  return (
+    <div>
+      {label} ({v.at} мс): вікно {v.innerH}/{v.clientH} · шар {v.fixedH} · vv {v.vvH}+{v.vvTop} · body {v.bodyH}
     </div>
   );
 }
