@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Account, type AccountKind } from '../db';
-import { accountUah, capitalTotal, deleteAccount, formatAccount, KIND_ICON, KIND_LABEL } from '../accounts';
-import { money, plural } from '../format';
+import { accountUah, capitalTotal, changeAccountCurrency, deleteAccount, formatAccount, KIND_ICON, KIND_LABEL } from '../accounts';
+import { money, plural, uah } from '../format';
+import { rateStr } from '../rates';
 import { CurrencySwitch, Money, useCurrency } from '../components/Money';
 import Sheet from '../components/Sheet';
 
@@ -19,6 +20,10 @@ export default function Capital({ toast }: { toast: (m: string) => void }) {
 
   if (!accounts) return null;
   const { total, missingRate } = capitalTotal(accounts, rates);
+  // Скільки грошей у кожній валюті (для рядка під загальною сумою)
+  const byCurrency = { UAH: 0, USD: 0, EUR: 0 };
+  accounts.forEach((a) => { byCurrency[a.currency] += a.balance; });
+  const foreign = (['USD', 'EUR'] as const).filter((c) => byCurrency[c] !== 0);
 
   return (
     <>
@@ -30,9 +35,23 @@ export default function Capital({ toast }: { toast: (m: string) => void }) {
       <div className="hero capital-hero">
         <div className="hero-caption">Зараз у мене</div>
         <div className="hero-balance num"><Money kop={total} /></div>
-        <div className="hero-caption">
-          {plural(accounts.length, 'рахунок', 'рахунки', 'рахунків')}
-        </div>
+        {foreign.length > 0 ? (
+          <div className="capital-split num">
+            <div>
+              У валюті: {foreign.map((c) => formatAccount(byCurrency[c], c)).join(' · ')}
+              {byCurrency.UAH !== 0 && <> · у гривні: {formatAccount(byCurrency.UAH, 'UAH')}</>}
+            </div>
+            {rates && (
+              <div className="capital-rates">
+                Перераховано за курсом {rates.source}: {foreign.map((c) => `${c === 'USD' ? '$' : '€'} ${rateStr(rates[c].mid)}`).join(' · ')}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="hero-caption">
+            {plural(accounts.length, 'рахунок', 'рахунки', 'рахунків')} · усе в гривні
+          </div>
+        )}
         {missingRate && (
           <div className="cur-warning" style={{ textAlign: 'left', maxWidth: 'none' }}>
             ⚠️ Немає курсу валют — валютні рахунки не враховано в сумі. Потрібен інтернет.
@@ -103,25 +122,39 @@ function AccountEditor({ initial, linkedCount, onClose, toast }: {
   const [kind, setKind] = useState<AccountKind>(initial.kind ?? 'card');
   const [currency, setCurrency] = useState<Account['currency']>(initial.currency ?? 'UAH');
   const [balance, setBalance] = useState(isNew ? '' : toInput(initial.balance ?? 0));
+  const [error, setError] = useState('');
+  const { rates } = useCurrency();
   const newBalance = parse(balance);
-  const diff = !isNew && newBalance !== null ? newBalance - (initial.balance ?? 0) : 0;
+  const currencyChanged = !isNew && currency !== initial.currency;
+  const diff = !isNew && !currencyChanged && newBalance !== null ? newBalance - (initial.balance ?? 0) : 0;
+  // Скільки це в гривнях — підказка під сумою для валютного рахунку
+  const rate = currency === 'UAH' ? 1 : rates?.[currency]?.mid ?? null;
+  const inUah = newBalance !== null && rate ? Math.round(newBalance * rate) : null;
 
   function pickKind(k: AccountKind) {
     setKind(k);
     if (isNew && k === 'currency' && currency === 'UAH') setCurrency('USD');
-    if (isNew && k !== 'currency') setCurrency('UAH');
   }
 
   async function save() {
     const n = name.trim();
     if (!n) return;
-    if (isNew) {
-      const last = await db.accounts.orderBy('order').last();
-      await db.accounts.add({ name: n, kind, currency, balance: newBalance ?? 0, order: (last?.order ?? 0) + 1, createdAt: Date.now() });
-      toast('Рахунок додано');
-    } else {
-      await db.accounts.update(initial.id!, { name: n, kind, balance: newBalance ?? initial.balance! });
-      toast(diff !== 0 ? `Баланс скориговано: ${diff > 0 ? '+' : '−'}${formatAccount(Math.abs(diff), initial.currency!)}` : 'Збережено');
+    try {
+      if (isNew) {
+        const last = await db.accounts.orderBy('order').last();
+        await db.accounts.add({ name: n, kind, currency, balance: newBalance ?? 0, order: (last?.order ?? 0) + 1, createdAt: Date.now() });
+        toast('Рахунок додано');
+      } else if (currencyChanged) {
+        await changeAccountCurrency(initial.id!, currency, newBalance ?? 0, rates);
+        await db.accounts.update(initial.id!, { name: n, kind });
+        toast(`Валюту змінено: ${formatAccount(newBalance ?? 0, currency)}`);
+      } else {
+        await db.accounts.update(initial.id!, { name: n, kind, balance: newBalance ?? initial.balance! });
+        toast(diff !== 0 ? `Баланс скориговано: ${diff > 0 ? '+' : '−'}${formatAccount(Math.abs(diff), currency)}` : 'Збережено');
+      }
+    } catch (e) {
+      setError((e as Error).message);
+      return;
     }
     onClose();
   }
@@ -152,33 +185,30 @@ function AccountEditor({ initial, linkedCount, onClose, toast }: {
         ))}
       </div>
 
-      <div className="section-title">Валюта</div>
-      {isNew ? (
-        <div className="cur-switch">
+      <div className="section-title">{isNew ? 'Скільки зараз на рахунку' : 'Коригування балансу'}</div>
+      {/* Сума — у валюті рахунку: гривні, долари чи євро */}
+      <div className="field">
+        <span className="lbl">Сума</span>
+        <input inputMode="decimal" value={balance} onChange={(e) => { setBalance(e.target.value); setError(''); }} placeholder="0" />
+        <div className="cur-switch" style={{ flex: 'none' }} role="group" aria-label="Валюта рахунку">
           {(['UAH', 'USD', 'EUR'] as const).map((c) => (
-            <button key={c} className={currency === c ? 'on' : ''} onClick={() => setCurrency(c)}>
-              {c === 'UAH' ? '₴ гривня' : c === 'USD' ? '$ долар' : '€ євро'}
+            <button key={c} className={currency === c ? 'on' : ''} onClick={() => { setCurrency(c); setError(''); }}>
+              {c === 'UAH' ? '₴' : c === 'USD' ? '$' : '€'}
             </button>
           ))}
         </div>
-      ) : (
-        <div className="faint" style={{ fontSize: 14, margin: '0 4px' }}>
-          {currency === 'UAH' ? '₴ гривня' : currency === 'USD' ? '$ долар' : '€ євро'} (валюту наявного рахунку змінити не можна)
-        </div>
-      )}
-
-      <div className="section-title">{isNew ? 'Скільки зараз на рахунку' : 'Коригування балансу'}</div>
-      <label className="field">
-        <span className="lbl">Баланс</span>
-        <input inputMode="decimal" value={balance} onChange={(e) => setBalance(e.target.value)} placeholder="0" />
-        <span className="faint">{currency === 'UAH' ? '₴' : currency === 'USD' ? '$' : '€'}</span>
-      </label>
-      {!isNew && (
-        <div className="faint" style={{ fontSize: 12, margin: '6px 4px 0', lineHeight: 1.4 }}>
-          Вкажіть, скільки реально є на рахунку зараз.
-          {diff !== 0 && <> Зміна: <b style={{ color: diff > 0 ? 'var(--income)' : 'var(--danger)' }}>{diff > 0 ? '+' : '−'}{formatAccount(Math.abs(diff), currency)}</b></>}
-        </div>
-      )}
+      </div>
+      <div className="faint" style={{ fontSize: 12, margin: '6px 4px 0', lineHeight: 1.5 }}>
+        {currency !== 'UAH' && (
+          inUah !== null
+            ? <>≈ {uah(inUah)} за курсом {rate!.toFixed(2).replace('.', ',')} — у загальний капітал піде в гривнях.<br /></>
+            : <>⚠️ Немає курсу — у загальний капітал цей рахунок буде враховано, коли з'явиться інтернет.<br /></>
+        )}
+        {currencyChanged && linkedCount > 0 && <>Записи цього рахунку буде перераховано в нову валюту за курсом.<br /></>}
+        {!isNew && !currencyChanged && 'Вкажіть, скільки реально є на рахунку зараз.'}
+        {diff !== 0 && <> Зміна: <b style={{ color: diff > 0 ? 'var(--income)' : 'var(--danger)' }}>{diff > 0 ? '+' : '−'}{formatAccount(Math.abs(diff), currency)}</b></>}
+      </div>
+      {error && <div className="pin-msg err" style={{ textAlign: 'left', marginTop: 8 }}>{error}</div>}
 
       <button className="btn primary" style={{ marginTop: 18, opacity: name.trim() ? 1 : 0.5 }} onClick={save}>Зберегти</button>
       {!isNew && <button className="btn danger" onClick={remove}>Видалити рахунок</button>}

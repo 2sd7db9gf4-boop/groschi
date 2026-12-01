@@ -123,3 +123,26 @@ const LAST_ACCOUNT = 'groshi-last-account';
 export const lastAccountId = (): number | undefined => Number(localStorage.getItem(LAST_ACCOUNT)) || undefined;
 export const rememberAccount = (id?: number) =>
   id ? localStorage.setItem(LAST_ACCOUNT, String(id)) : localStorage.removeItem(LAST_ACCOUNT);
+
+/**
+ * Змінити валюту наявного рахунку. Новий баланс уже вказано в новій валюті.
+ * Записи, прив'язані до рахунку, зберігають «на скільки змінили баланс» у валюті рахунку —
+ * перераховуємо ці значення за курсом, щоб редагування/видалення старих записів і далі працювало точно.
+ */
+export async function changeAccountCurrency(id: number, currency: Account['currency'], balance: number, rates: Rates | null): Promise<void> {
+  await db.transaction('rw', db.accounts, db.transactions, async () => {
+    const acc = await db.accounts.get(id);
+    if (!acc) return;
+    const rateOf = (c: Account['currency']) => (c === 'UAH' ? 1 : rates?.[c]?.mid);
+    const from = rateOf(acc.currency);
+    const to = rateOf(currency);
+    const linked = await db.transactions.where('accountId').equals(id).count();
+    if (linked > 0) {
+      if (!from || !to) throw new Error('Немає курсу валют, щоб перерахувати записи цього рахунку. Потрібен інтернет.');
+      await db.transactions.where('accountId').equals(id).modify((t) => {
+        if (t.accountDelta) t.accountDelta = Math.round((t.accountDelta * from) / to);
+      });
+    }
+    await db.accounts.update(id, { currency, balance });
+  });
+}
