@@ -14,6 +14,7 @@ import { getLockConfig, lockSupported } from '../lock';
 import ImportSheet from '../components/ImportSheet';
 import SecuritySheet from '../components/SecuritySheet';
 import { CurrencySwitch } from '../components/Money';
+import { viewportInfo } from '../viewport';
 
 const EMOJIS = [
   '🍔', '🛒', '☕', '🍕', '🚕', '🚌', '⛽', '🚗', '📷', '🎥', '💻', '🎧', '📱', '💡', '🏠', '🧾',
@@ -208,6 +209,10 @@ export default function Settings({ toast, onBack }: { toast: (m: string) => void
       <div className="faint" style={{ fontSize: 13, lineHeight: 1.5, margin: '10px 4px 0' }}>
         🔒 Усі записи ({all.length}) зберігаються тільки на цьому пристрої й нікуди не надсилаються.
         Резервну копію збережіть у «Файли» (iCloud Drive) або надішліть собі в Telegram.
+      </div>
+      <div className="faint" style={{ fontSize: 11, margin: '18px 4px 0', opacity: 0.7 }}>
+        Екран: {viewportInfo().screenH} · вікно: {viewportInfo().windowH} · зазор: {viewportInfo().gap}
+        {viewportInfo().standalone ? ' · додаток' : ' · браузер'}
       </div>
 
       {plan && <PlanningSheets kind={plan} onClose={() => setPlan(null)} toast={toast} />}
