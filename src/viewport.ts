@@ -20,9 +20,22 @@ export interface ViewportInfo {
   screenH: number;
   windowH: number;
   gap: number;
+  /** Системний відступ знизу (смужка «додому»), px */
+  safeBottom: number;
+  innerH: number;
 }
 
-let info: ViewportInfo = { standalone: false, screenH: 0, windowH: 0, gap: 0 };
+let info: ViewportInfo = { standalone: false, screenH: 0, windowH: 0, gap: 0, safeBottom: 0, innerH: 0 };
+
+/** Скільки пікселів займає env(safe-area-inset-bottom) */
+function readSafeBottom(): number {
+  const el = document.createElement('div');
+  el.style.cssText = 'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom,0px)';
+  document.body.appendChild(el);
+  const v = parseFloat(getComputedStyle(el).paddingBottom) || 0;
+  el.remove();
+  return Math.round(v);
+}
 export const viewportInfo = () => info;
 
 function measure() {
@@ -36,7 +49,7 @@ function measure() {
     gap = Math.max(0, screenH - windowH);
     if (gap > 60) gap = 0; // це вже не смужка «додому» — нічого не чіпаємо
   }
-  info = { standalone, screenH, windowH, gap };
+  info = { standalone, screenH, windowH, gap, safeBottom: document.body ? readSafeBottom() : 0, innerH: Math.round(window.innerHeight) };
   document.documentElement.style.setProperty('--bottom-gap', `${gap}px`);
 }
 
