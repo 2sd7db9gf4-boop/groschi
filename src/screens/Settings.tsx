@@ -211,7 +211,8 @@ export default function Settings({ toast, onBack }: { toast: (m: string) => void
         Резервну копію збережіть у «Файли» (iCloud Drive) або надішліть собі в Telegram.
       </div>
       <div className="faint" style={{ fontSize: 11, margin: '18px 4px 0', opacity: 0.7 }}>
-        Екран: {viewportInfo().screenH} · вікно: {viewportInfo().windowH}/{viewportInfo().innerH} · зазор: {viewportInfo().gap} · низ: {viewportInfo().safeBottom}
+        Екран {viewportInfo().screenH} · вікно {viewportInfo().innerH}/{viewportInfo().clientH} · шар {viewportInfo().fixedH} ·
+        підйом {viewportInfo().gap} · верх {viewportInfo().safeTop} · низ {viewportInfo().safeBottom}
         {viewportInfo().standalone ? ' · додаток' : ' · браузер'}
       </div>
 

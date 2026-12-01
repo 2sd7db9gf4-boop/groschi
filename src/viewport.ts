@@ -1,14 +1,13 @@
 /**
- * Виправлення для iPhone у режимі «на початковому екрані».
+ * Захист від обрізання низу екрана на iPhone (режим «на початковому екрані»).
  *
- * Коли сторінка сама не гортається (у нас гортається лише вміст усередині), iOS інколи
- * робить «вікно» коротшим за екран на висоту смужки жесту «додому» (~34 px).
- * Тоді все, що «притиснуте» до низу (нижня панель, шторки), опиняється вище, ніж треба,
- * а відступ під смужку додається двічі.
+ * Що траплялося: iOS розміщував «прикріплені» до низу елементи (нижню панель, шторки)
+ * по повному екрану, а показував лише видиме вікно, коротше на висоту смуги з годинником (~59 pt).
+ * Через це низ панелі «зникав» — ніби його щось перекривало.
  *
- * Тут ми вимірюємо цей зазор і записуємо його в CSS-змінну --bottom-gap:
- * панель і шторки опускаються на цю величину — до самого краю екрана.
- * Якщо зазору немає (звичайний браузер, комп'ютер) — значення 0 і нічого не змінюється.
+ * Основне виправлення — в index.html (смуга з годинником більше не прозора).
+ * Тут — страховка: міряємо висоту «фіксованого» шару і видимого вікна. Якщо шар довший,
+ * записуємо різницю в CSS-змінну --bottom-gap, і панель та шторки піднімаються у видиму частину.
  */
 
 const isStandalone = () =>
@@ -18,38 +17,49 @@ const isStandalone = () =>
 export interface ViewportInfo {
   standalone: boolean;
   screenH: number;
-  windowH: number;
-  gap: number;
-  /** Системний відступ знизу (смужка «додому»), px */
-  safeBottom: number;
+  /** Видиме вікно (window.innerHeight) */
   innerH: number;
+  /** Висота документа (clientHeight) */
+  clientH: number;
+  /** Висота шару position: fixed; inset: 0 */
+  fixedH: number;
+  /** На скільки піднято панель і шторки */
+  gap: number;
+  safeTop: number;
+  safeBottom: number;
 }
 
-let info: ViewportInfo = { standalone: false, screenH: 0, windowH: 0, gap: 0, safeBottom: 0, innerH: 0 };
-
-/** Скільки пікселів займає env(safe-area-inset-bottom) */
-function readSafeBottom(): number {
-  const el = document.createElement('div');
-  el.style.cssText = 'position:fixed;visibility:hidden;padding-bottom:env(safe-area-inset-bottom,0px)';
-  document.body.appendChild(el);
-  const v = parseFloat(getComputedStyle(el).paddingBottom) || 0;
-  el.remove();
-  return Math.round(v);
-}
+let info: ViewportInfo = { standalone: false, screenH: 0, innerH: 0, clientH: 0, fixedH: 0, gap: 0, safeTop: 0, safeBottom: 0 };
 export const viewportInfo = () => info;
 
+let probe: HTMLDivElement | null = null;
+let safeProbe: HTMLDivElement | null = null;
+
 function measure() {
-  const standalone = isStandalone();
-  const portrait = window.innerHeight >= window.innerWidth;
-  // Висота «вікна», яку бачить сторінка (те, до чого прив'язано position: fixed)
-  const windowH = Math.round(document.documentElement.clientHeight || window.innerHeight);
-  const screenH = Math.round(portrait ? Math.max(screen.height, screen.width) : Math.min(screen.height, screen.width));
-  let gap = 0;
-  if (standalone && portrait) {
-    gap = Math.max(0, screenH - windowH);
-    if (gap > 60) gap = 0; // це вже не смужка «додому» — нічого не чіпаємо
+  if (!document.body) return;
+  if (!probe) {
+    probe = document.createElement('div');
+    probe.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;visibility:hidden;pointer-events:none;z-index:-1';
+    document.body.appendChild(probe);
+    safeProbe = document.createElement('div');
+    safeProbe.style.cssText =
+      'position:fixed;visibility:hidden;pointer-events:none;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)';
+    document.body.appendChild(safeProbe);
   }
-  info = { standalone, screenH, windowH, gap, safeBottom: document.body ? readSafeBottom() : 0, innerH: Math.round(window.innerHeight) };
+  const fixedH = Math.round(probe.getBoundingClientRect().height);
+  const innerH = Math.round(window.innerHeight);
+  const clientH = Math.round(document.documentElement.clientHeight);
+  const cs = getComputedStyle(safeProbe!);
+  // Якщо фіксований шар довший за видиме вікно — піднімаємо все на різницю (але не на висоту клавіатури)
+  let gap = Math.max(0, fixedH - innerH);
+  if (gap > 120) gap = 0;
+  info = {
+    standalone: isStandalone(),
+    screenH: Math.round(Math.max(screen.height, screen.width)),
+    innerH, clientH, fixedH, gap,
+    safeTop: Math.round(parseFloat(cs.paddingTop) || 0),
+    safeBottom: Math.round(parseFloat(cs.paddingBottom) || 0),
+  };
   document.documentElement.style.setProperty('--bottom-gap', `${gap}px`);
 }
 
@@ -58,5 +68,6 @@ export function initViewportFix() {
   window.addEventListener('resize', measure);
   window.addEventListener('orientationchange', () => setTimeout(measure, 300));
   // iOS інколи уточнює розміри вже після першого показу
-  setTimeout(measure, 500);
+  setTimeout(measure, 300);
+  setTimeout(measure, 1500);
 }
